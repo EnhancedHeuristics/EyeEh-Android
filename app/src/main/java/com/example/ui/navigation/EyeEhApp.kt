@@ -160,6 +160,7 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
     val probeHistory by viewModel.probeHistory.collectAsStateWithLifecycle()
     val latestProbeByServiceId by viewModel.latestProbeByServiceId.collectAsStateWithLifecycle()
     val inspectorState by viewModel.inspectorState.collectAsStateWithLifecycle()
+    val regionCheckState by viewModel.regionCheckState.collectAsStateWithLifecycle()
 
     val strings = BilingualStrings.forLanguage(preferences.language)
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -322,12 +323,16 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
                     composable<StatusRoute> {
                         StatusDashboardScreen(
                             state = dashboardState,
+                            regionCheckState = regionCheckState,
+                            regionNoticeEnabled = preferences.regionNoticeEnabled,
                             transport = transport,
                             pinnedServiceIds = preferences.pinnedServiceIds,
                             useUtcTime = preferences.useUtcTime,
                             latestProbeByServiceId = latestProbeByServiceId,
                             strings = strings,
                             onRefresh = { viewModel.refreshDashboard() },
+                            onDismissRegionNotice = viewModel::dismissRegionNotice,
+                            onRecheckRegion = { viewModel.checkCanadianRegion(resetDismissal = true) },
                             onSelectCategory = viewModel::selectCategory,
                             onClearSectorSlug = { viewModel.selectSectorSlug(null) },
                             onToggleIssuesOnly = viewModel::toggleIssuesOnly,
@@ -483,6 +488,7 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
                     composable<SettingsRoute> {
                         SettingsScreen(
                             preferences = preferences,
+                            regionCheckState = regionCheckState,
                             strings = strings,
                             onBack = { navController.popBackStack() },
                             onOpenFeedsApi = { navController.navigate(FeedsApiRoute) },
@@ -493,6 +499,8 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
                             onSetPollInterval = viewModel::setPollIntervalMinutes,
                             onSetNotifyDegraded = viewModel::setNotifyOnDegraded,
                             onSetAlertsWatchlistOnly = viewModel::setAlertsWatchlistOnly,
+                            onSetRegionNoticeEnabled = viewModel::setRegionNoticeEnabled,
+                            onRecheckRegion = { viewModel.checkCanadianRegion(resetDismissal = true) },
                             onSaveBaseUrl = viewModel::setCustomBaseUrl,
                             onClearCache = viewModel::clearOfflineCache,
                             onClearProbeHistory = viewModel::clearProbeHistory

@@ -90,17 +90,22 @@ import com.example.ui.theme.LocalStatusPalette
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.MonoSmallStyle
 import com.example.ui.viewmodel.DashboardUiState
+import com.example.ui.viewmodel.RegionCheckUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatusDashboardScreen(
     state: DashboardUiState,
+    regionCheckState: RegionCheckUiState,
+    regionNoticeEnabled: Boolean,
     transport: NetworkTransportInfo,
     pinnedServiceIds: Set<String>,
     useUtcTime: Boolean,
     latestProbeByServiceId: Map<String, LocalProbeResult>,
     strings: AppStrings,
     onRefresh: () -> Unit,
+    onDismissRegionNotice: () -> Unit,
+    onRecheckRegion: () -> Unit,
     onSelectCategory: (ServiceCategory?) -> Unit,
     onClearSectorSlug: () -> Unit,
     onToggleIssuesOnly: () -> Unit,
@@ -221,6 +226,20 @@ fun StatusDashboardScreen(
                                 OfflineCacheBanner(
                                     fetchedAtMs = snapshot.fetchedAtEpochMs,
                                     strings = strings
+                                )
+                            }
+                        }
+
+                        if (regionNoticeEnabled &&
+                            !regionCheckState.isDismissedForSession &&
+                            regionCheckState.result.shouldShowOutsideCanadaNotice
+                        ) {
+                            item(key = "canadian_region_notice") {
+                                CanadianRegionNoticeCard(
+                                    regionState = regionCheckState,
+                                    strings = strings,
+                                    onRecheck = onRecheckRegion,
+                                    onDismiss = onDismissRegionNotice
                                 )
                             }
                         }
@@ -432,6 +451,93 @@ fun StatusDashboardScreen(
 
                         item(key = "bottom_spacer") { Spacer(Modifier.height(16.dp)) }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CanadianRegionNoticeCard(
+    regionState: RegionCheckUiState,
+    strings: AppStrings,
+    onRecheck: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val country = regionState.result.detectedCountryCode ?: "—"
+    val colo = regionState.result.edgeColo
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("canadian_region_notice_card"),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.WarningAmber,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = if (strings.isFrench) {
+                            "Avis de région — Service axé sur le Canada"
+                        } else {
+                            "Region Notice — Canada-Focused Service"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+                Text(
+                    text = listOfNotNull(country, colo).joinToString(" • "),
+                    style = MonoSmallStyle,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+            Text(
+                text = if (strings.isFrench) {
+                    "Votre connexion semble provenir de l'extérieur du Canada ($country). EyeEh est conçu pour les utilisateurs et réseaux canadiens : les sondes locales refléteront votre réseau actuel, mais l'accès reste entièrement disponible."
+                } else {
+                    "Your connection appears to be outside Canada ($country). EyeEh is built for Canadian users and networks—local device probes will reflect your current network route, while full dashboard access remains available."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onRecheck,
+                    enabled = !regionState.isChecking,
+                    modifier = Modifier.testTag("region_notice_recheck_button")
+                ) {
+                    Text(if (strings.isFrench) "Revérifier" else "Re-check")
+                }
+                Spacer(Modifier.width(4.dp))
+                FilledTonalButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("region_notice_dismiss_button")
+                ) {
+                    Text(if (strings.isFrench) "Continuer" else "Continue")
                 }
             }
         }

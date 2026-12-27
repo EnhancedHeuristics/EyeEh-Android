@@ -28,6 +28,8 @@ import com.example.di.AppContainer
 import com.example.probe.CaDnssecLocalCheck
 import com.example.probe.NetworkTransportInfo
 import com.example.probe.ProbeProgressStep
+import com.example.probe.RegionCheckResult
+import com.example.probe.RegionCheckStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -152,6 +154,12 @@ data class PayloadInspectorState(
     val errorMessage: String? = null
 )
 
+data class RegionCheckUiState(
+    val isChecking: Boolean = true,
+    val result: RegionCheckResult = RegionCheckResult(),
+    val isDismissedForSession: Boolean = false
+)
+
 class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
 
     val preferences: StateFlow<UserPreferences> = container.preferencesRepository.preferencesFlow
@@ -208,8 +216,12 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
     private val _inspectorState = MutableStateFlow(PayloadInspectorState())
     val inspectorState: StateFlow<PayloadInspectorState> = _inspectorState.asStateFlow()
 
+    private val _regionCheckState = MutableStateFlow(RegionCheckUiState())
+    val regionCheckState: StateFlow<RegionCheckUiState> = _regionCheckState.asStateFlow()
+
     init {
         hydrateFromCacheAndRefresh()
+        checkCanadianRegion()
     }
 
     private fun hydrateFromCacheAndRefresh() {
@@ -905,6 +917,32 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setAlertsWatchlistOnly(watchlistOnly: Boolean) {
         viewModelScope.launch { container.preferencesRepository.setAlertsWatchlistOnly(watchlistOnly) }
+    }
+
+    fun setRegionNoticeEnabled(enabled: Boolean) {
+        viewModelScope.launch { container.preferencesRepository.setRegionNoticeEnabled(enabled) }
+    }
+
+    fun checkCanadianRegion(resetDismissal: Boolean = false) {
+        viewModelScope.launch {
+            _regionCheckState.update {
+                it.copy(
+                    isChecking = true,
+                    isDismissedForSession = if (resetDismissal) false else it.isDismissedForSession
+                )
+            }
+            val result = container.canadianRegionChecker.checkRegion()
+            _regionCheckState.update {
+                it.copy(
+                    isChecking = false,
+                    result = result
+                )
+            }
+        }
+    }
+
+    fun dismissRegionNotice() {
+        _regionCheckState.update { it.copy(isDismissedForSession = true) }
     }
 
     fun setCustomBaseUrl(url: String) {

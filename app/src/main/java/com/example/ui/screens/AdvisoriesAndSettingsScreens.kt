@@ -81,10 +81,12 @@ import com.example.data.model.IncidentItem
 import com.example.data.model.UserPreferences
 import com.example.data.model.VendorAdvisoryItem
 import com.example.i18n.AppStrings
+import com.example.probe.RegionCheckStatus
 import com.example.ui.components.StatusBadgePill
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.MonoSmallStyle
 import com.example.ui.viewmodel.AdvisoriesUiState
+import com.example.ui.viewmodel.RegionCheckUiState
 import com.example.worker.OutageNotificationHelper
 import kotlinx.coroutines.launch
 
@@ -776,6 +778,7 @@ private fun BreachCard(
 @Composable
 fun SettingsScreen(
     preferences: UserPreferences,
+    regionCheckState: RegionCheckUiState,
     strings: AppStrings,
     onBack: () -> Unit,
     onOpenFeedsApi: () -> Unit,
@@ -786,6 +789,8 @@ fun SettingsScreen(
     onSetPollInterval: (Long) -> Unit,
     onSetNotifyDegraded: (Boolean) -> Unit,
     onSetAlertsWatchlistOnly: (Boolean) -> Unit,
+    onSetRegionNoticeEnabled: (Boolean) -> Unit,
+    onRecheckRegion: () -> Unit,
     onSaveBaseUrl: (String) -> Unit,
     onClearCache: () -> Unit,
     onClearProbeHistory: () -> Unit,
@@ -1017,6 +1022,92 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+
+                item(key = "region_check_card") {
+                    SettingsSectionCard(
+                        title = if (strings.isFrench) "Vérification régionale (Canada)" else "Canadian Region Check"
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (strings.isFrench) {
+                                        "Afficher l'avis hors Canada"
+                                    } else {
+                                        "Show Outside-Canada Notice"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = if (strings.isFrench) {
+                                        "Vérification sans permission GPS via Cloudflare edge. Les vérifications automatisées Google Play sont automatiquement exemptées."
+                                    } else {
+                                        "Zero-permission edge check via Cloudflare trace. Google Play automated checks and test labs are automatically exempted."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = preferences.regionNoticeEnabled,
+                                onCheckedChange = onSetRegionNoticeEnabled,
+                                modifier = Modifier.testTag("region_notice_enabled_switch")
+                            )
+                        }
+
+                        HorizontalDivider()
+
+                        val res = regionCheckState.result
+                        val statusText = when (res.status) {
+                            RegionCheckStatus.CHECKING ->
+                                if (strings.isFrench) "Vérification en cours…" else "Checking region…"
+                            RegionCheckStatus.IN_CANADA ->
+                                if (strings.isFrench) "Vérifié : Canada (CA)" else "Verified: Canada (CA)"
+                            RegionCheckStatus.OUTSIDE_CANADA ->
+                                if (strings.isFrench) {
+                                    "Hors Canada détecté (${res.detectedCountryCode ?: "?"})"
+                                } else {
+                                    "Outside Canada detected (${res.detectedCountryCode ?: "?"})"
+                                }
+                            RegionCheckStatus.EXEMPT_GOOGLE_CHECK ->
+                                if (strings.isFrench) {
+                                    "Exemption Google / test automatisé active"
+                                } else {
+                                    "Google / Automated Review Exemption Active"
+                                }
+                            RegionCheckStatus.UNVERIFIED ->
+                                if (strings.isFrench) "Non vérifié (hors ligne)" else "Unverified (offline)"
+                        }
+                        Text(
+                            text = statusText,
+                            style = MonoSmallStyle,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        val detailLine = listOfNotNull(
+                            res.source.ifBlank { null },
+                            res.edgeColo?.let { "POP: $it" },
+                            res.exemptionReason?.takeIf { it.isNotBlank() }
+                        ).joinToString(" • ")
+                        if (detailLine.isNotBlank()) {
+                            Text(
+                                text = detailLine,
+                                style = MonoSmallStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onRecheckRegion,
+                            enabled = !regionCheckState.isChecking,
+                            modifier = Modifier.testTag("settings_recheck_region_button")
+                        ) {
+                            Text(if (strings.isFrench) "Revérifier la région" else "Re-check Canadian Region")
                         }
                     }
                 }

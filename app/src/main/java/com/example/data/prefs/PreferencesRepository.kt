@@ -26,6 +26,7 @@ class PreferencesRepository(private val context: Context) {
     private val keyPollInterval = longPreferencesKey("poll_interval_minutes")
     private val keyNotifyDegraded = booleanPreferencesKey("notify_degraded")
     private val keyAlertsWatchlistOnly = booleanPreferencesKey("alerts_watchlist_only")
+    private val keyRegionNoticeEnabled = booleanPreferencesKey("region_notice_enabled")
     private val keyPinnedServices = stringSetPreferencesKey("pinned_service_ids")
     private val keyBaseUrl = stringPreferencesKey("custom_base_url")
 
@@ -38,6 +39,7 @@ class PreferencesRepository(private val context: Context) {
             pollIntervalMinutes = prefs[keyPollInterval] ?: 30L,
             notifyOnDegraded = prefs[keyNotifyDegraded] ?: true,
             alertsWatchlistOnly = prefs[keyAlertsWatchlistOnly] ?: false,
+            regionNoticeEnabled = prefs[keyRegionNoticeEnabled] ?: true,
             pinnedServiceIds = prefs[keyPinnedServices] ?: emptySet(),
             customBaseUrl = prefs[keyBaseUrl]?.takeIf { it.isNotBlank() } ?: UserPreferences.DEFAULT_BASE_URL
         )
@@ -71,6 +73,10 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setAlertsWatchlistOnly(watchlistOnly: Boolean) {
         context.eyeEhDataStore.edit { it[keyAlertsWatchlistOnly] = watchlistOnly }
+    }
+
+    suspend fun setRegionNoticeEnabled(enabled: Boolean) {
+        context.eyeEhDataStore.edit { it[keyRegionNoticeEnabled] = enabled }
     }
 
     suspend fun togglePinnedService(serviceId: String) {

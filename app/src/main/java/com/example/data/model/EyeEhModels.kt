@@ -617,6 +617,7 @@ data class UserPreferences(
     val pollIntervalMinutes: Long = 30L,
     val notifyOnDegraded: Boolean = true,
     val alertsWatchlistOnly: Boolean = false,
+    val regionNoticeEnabled: Boolean = true,
     val pinnedServiceIds: Set<String> = emptySet(),
     val customBaseUrl: String = DEFAULT_BASE_URL
 ) {
