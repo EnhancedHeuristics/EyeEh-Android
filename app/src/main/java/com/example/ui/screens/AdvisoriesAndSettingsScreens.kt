@@ -31,9 +31,11 @@ import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Policy
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -800,6 +802,19 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var urlDraft by remember(preferences.customBaseUrl) { mutableStateOf(preferences.customBaseUrl) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+
+    if (showPrivacyDialog) {
+        PrivacyPolicyDialog(
+            strings = strings,
+            onOpenWebPrivacy = {
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://eyeeh.ca/privacy/")))
+                }
+            },
+            onDismiss = { showPrivacyDialog = false }
+        )
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -1184,9 +1199,156 @@ fun SettingsScreen(
                         )
                     }
                 }
+
+                item(key = "privacy_and_disclosures_card") {
+                    SettingsSectionCard(
+                        title = if (strings.isFrench) {
+                            "Confidentialité & Avis d'indépendance"
+                        } else {
+                            "Privacy & Independence Disclosures"
+                        }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Policy,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = if (strings.isFrench) {
+                                    "EyeEh est un outil indépendant de surveillance d'état exploité par TitanHold. Il n'est affilié ni approuvé par le gouvernement du Canada, aucun gouvernement provincial ou territorial, l'ACEI (CIRA), le CPVP/CAI/OIPC, le CCCS, aucune banque, aucun réseau de paiement (Interac/Moneris) ni aucun fournisseur répertorié. L'application ne traite aucune transaction bancaire ou gouvernementale."
+                                } else {
+                                    "EyeEh is an independent status and observability tool operated by TitanHold. It is not affiliated with, endorsed by, or representing the Government of Canada, any provincial or territorial government, CIRA, OPC/CAI/OIPC, CCCS, any bank or payment processor (Interac/Moneris), or any listed vendor. This app does not process financial, banking, or official government transactions."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        HorizontalDivider()
+                        Text(
+                            text = if (strings.isFrench) {
+                                "Aucune donnée personnelle collectée, aucun compte requis, aucune publicité et aucune permission GPS. Toutes les préférences et sondes locales restent sur votre appareil."
+                            } else {
+                                "No personal data collected, no user account required, no advertising SDKs, and no GPS location permissions. All preferences and local probe logs stay on your device."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = { showPrivacyDialog = true },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_privacy_policy_button")
+                            ) {
+                                Text(
+                                    text = if (strings.isFrench) "Politique de confidentialité" else "Privacy Policy",
+                                    maxLines = 1
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://eyeeh.ca/")))
+                                    }
+                                },
+                                modifier = Modifier.testTag("settings_open_eyeeh_web_button")
+                            ) {
+                                Text("eyeeh.ca", maxLines = 1)
+                                Spacer(Modifier.width(4.dp))
+                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun PrivacyPolicyDialog(
+    strings: AppStrings,
+    onOpenWebPrivacy: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Outlined.Policy,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text(if (strings.isFrench) "Politique de confidentialité — EyeEh" else "EyeEh Privacy Policy")
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (strings.isFrench) {
+                        "• Aucune collecte de données personnelles : EyeEh ne demande ni compte, ni courriel, ni nom, ni identifiant publicitaire."
+                    } else {
+                        "• Zero personal data collection: EyeEh requires no account, email, name, or advertising ID."
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = if (strings.isFrench) {
+                        "• Stockage local uniquement : Vos services épinglés, préférences et résultats de sondes locales sont enregistrés uniquement sur votre appareil (effaçables dans Paramètres)."
+                    } else {
+                        "• On-device storage only: Your pinned watchlist, preferences, and local probe logs are stored locally on your device and can be cleared anytime in Settings."
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = if (strings.isFrench) {
+                        "• Requêtes réseau transparentes : L'application télécharge les flux JSON publics depuis data.eyeeh.ca et eyeeh.ca, effectue une trace Cloudflare sans GPS pour la vérification régionale optionnelle, et exécute les sondes locales HTTPS/DNS/TCP uniquement vers les cibles demandées."
+                    } else {
+                        "• Transparent network requests: The app fetches public JSON feeds from data.eyeeh.ca and eyeeh.ca, performs a zero-permission Cloudflare edge trace for the optional Canadian region notice, and runs local HTTPS/DNS/TCP probes only against requested endpoints."
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = if (strings.isFrench) {
+                        "• Indépendance : EyeEh est un projet indépendant (TitanHold) sans affiliation gouvernementale ou bancaire."
+                    } else {
+                        "• Independence: EyeEh is an independent observability project (TitanHold) with no government, banking, or vendor affiliation."
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("privacy_dialog_close_button")
+            ) {
+                Text(if (strings.isFrench) "Fermer" else "Close")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    onOpenWebPrivacy()
+                    onDismiss()
+                },
+                modifier = Modifier.testTag("privacy_dialog_open_web_button")
+            ) {
+                Text(if (strings.isFrench) "Ouvrir sur eyeeh.ca" else "Open on eyeeh.ca")
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+            }
+        }
+    )
 }
 
 @Composable

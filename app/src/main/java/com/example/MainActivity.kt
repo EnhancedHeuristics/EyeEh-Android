@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.navigation.EyeEhApp
@@ -14,25 +15,37 @@ import com.example.ui.theme.EyeEhTheme
 import com.example.ui.viewmodel.EyeEhViewModel
 
 class MainActivity : ComponentActivity() {
+    private val pendingDeepLink = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val appContainer = (application as EyeEhApplication).container
-        val deepLinkUrl = extractWatchlistLink(intent)
+        pendingDeepLink.value = extractWatchlistLink(intent)
 
         setContent {
             val viewModel: EyeEhViewModel = viewModel(
                 factory = EyeEhViewModel.Factory(appContainer)
             )
+            val deepLinkUrl = pendingDeepLink.value
             LaunchedEffect(deepLinkUrl) {
                 if (!deepLinkUrl.isNullOrBlank()) {
                     viewModel.importWatchlistFromInput(deepLinkUrl)
+                    pendingDeepLink.value = null
                 }
             }
             val preferences by viewModel.preferences.collectAsStateWithLifecycle()
             EyeEhTheme(themeMode = preferences.themeMode) {
                 EyeEhApp(viewModel = viewModel)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractWatchlistLink(intent)?.let { url ->
+            pendingDeepLink.value = url
         }
     }
 
