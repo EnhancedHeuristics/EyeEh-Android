@@ -6,13 +6,20 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppThemeMode
+import com.example.data.model.AtlasDataset
 import com.example.data.model.BreachAdvisoryItem
 import com.example.data.model.CanadianNetworkHealth
+import com.example.data.model.CanadianRegion
+import com.example.data.model.EntityIndexSummary
 import com.example.data.model.HistoryTimeframe
 import com.example.data.model.IncidentItem
+import com.example.data.model.KnowledgeDomainDetail
+import com.example.data.model.KnowledgeIndustrySummary
+import com.example.data.model.LitigationFeedSummary
 import com.example.data.model.LocalProbeResult
 import com.example.data.model.LocalProbeType
 import com.example.data.model.MonitoredService
+import com.example.data.model.SectorEdition
 import com.example.data.model.ServiceCategory
 import com.example.data.model.StatusSnapshot
 import com.example.data.model.UserPreferences
@@ -37,6 +44,7 @@ data class DashboardUiState(
     val snapshot: StatusSnapshot? = null,
     val errorMessage: String? = null,
     val selectedCategory: ServiceCategory? = null,
+    val selectedSectorSlug: String? = null,
     val issuesOnly: Boolean = false,
     val pinnedOnly: Boolean = false,
     val selectedTimeframe: HistoryTimeframe = HistoryTimeframe.HOURS_24,
@@ -48,6 +56,7 @@ data class DashboardUiState(
         val all = snapshot?.services.orEmpty()
         return all.filter { svc ->
             val matchesCat = selectedCategory == null || svc.category == selectedCategory
+            val matchesSector = selectedSectorSlug == null || selectedSectorSlug in svc.sectorTags
             val matchesIssue = !issuesOnly || svc.status.isIssue
             val matchesPinned = !pinnedOnly || svc.id in pinnedIds
             val q = searchQuery.trim()
@@ -56,7 +65,7 @@ data class DashboardUiState(
                 svc.nameFr.contains(q, ignoreCase = true) ||
                 svc.id.contains(q, ignoreCase = true) ||
                 svc.rawCategoryLabel.contains(q, ignoreCase = true)
-            matchesCat && matchesIssue && matchesPinned && matchesQuery
+            matchesCat && matchesSector && matchesIssue && matchesPinned && matchesQuery
         }
     }
 }
@@ -65,10 +74,26 @@ data class NetworkUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val networkHealth: CanadianNetworkHealth? = null,
+    val atlasDataset: AtlasDataset? = null,
     val errorMessage: String? = null,
     val asnSearchQuery: String = "",
+    val selectedAsnTier: String? = null,
     val isRunningLocalDnssec: Boolean = false,
     val localCaDnssecChecks: List<CaDnssecLocalCheck> = emptyList()
+)
+
+data class SectorsUiState(
+    val isLoading: Boolean = true,
+    val sectorEditions: List<SectorEdition> = emptyList(),
+    val regions: List<CanadianRegion> = emptyList()
+)
+
+data class KnowledgeUiState(
+    val isLoading: Boolean = true,
+    val industries: List<KnowledgeIndustrySummary> = emptyList(),
+    val selectedDomainSlug: String? = null,
+    val selectedDomainDetail: KnowledgeDomainDetail? = null,
+    val isLoadingDomain: Boolean = false
 )
 
 data class AdvisoriesUiState(
@@ -77,8 +102,11 @@ data class AdvisoriesUiState(
     val incidents: List<IncidentItem> = emptyList(),
     val vendorAdvisories: List<VendorAdvisoryItem> = emptyList(),
     val breaches: List<BreachAdvisoryItem> = emptyList(),
+    val entitiesIndex: EntityIndexSummary? = null,
+    val litigationFeed: LitigationFeedSummary? = null,
     val breachSearchQuery: String = "",
     val selectedBreachCategory: String? = null,
+    val canadianOnlyBreaches: Boolean = false,
     val isFromCache: Boolean = false,
     val errorMessage: String? = null
 ) {
@@ -92,10 +120,12 @@ data class AdvisoriesUiState(
                 item.summary.contains(q, ignoreCase = true)
             val cat = selectedBreachCategory
             val matchesCat = cat == null ||
+                item.verification.contains(cat, ignoreCase = true) ||
                 item.category.contains(cat, ignoreCase = true) ||
                 item.source.contains(cat, ignoreCase = true) ||
                 item.title.contains(cat, ignoreCase = true)
-            matchesQuery && matchesCat
+            val matchesCa = !canadianOnlyBreaches || item.isCanadian
+            matchesQuery && matchesCat && matchesCa
         }
 }
 
@@ -163,6 +193,12 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
     private val _networkState = MutableStateFlow(NetworkUiState())
     val networkState: StateFlow<NetworkUiState> = _networkState.asStateFlow()
 
+    private val _sectorsState = MutableStateFlow(SectorsUiState())
+    val sectorsState: StateFlow<SectorsUiState> = _sectorsState.asStateFlow()
+
+    private val _knowledgeState = MutableStateFlow(KnowledgeUiState())
+    val knowledgeState: StateFlow<KnowledgeUiState> = _knowledgeState.asStateFlow()
+
     private val _advisoriesState = MutableStateFlow(AdvisoriesUiState())
     val advisoriesState: StateFlow<AdvisoriesUiState> = _advisoriesState.asStateFlow()
 
@@ -187,16 +223,32 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
             container.repository.getCachedNetworkHealth()?.let { cachedNet ->
                 _networkState.update { it.copy(isLoading = false, networkHealth = cachedNet) }
             }
+            container.repository.getCachedAtlasDataset()?.let { cachedAtlas ->
+                _networkState.update { it.copy(atlasDataset = cachedAtlas) }
+            }
+            val (cachedSectors, cachedRegions) = container.repository.getCachedSectorsAndRegions()
+            if (cachedSectors.isNotEmpty() || cachedRegions.isNotEmpty()) {
+                _sectorsState.update {
+                    it.copy(isLoading = false, sectorEditions = cachedSectors, regions = cachedRegions)
+                }
+            }
             val (cachedInc, cachedBreaches) = container.repository.getCachedAdvisoriesAndIncidents()
-            if (cachedInc.isNotEmpty() || cachedBreaches.isNotEmpty()) {
+            val (cachedEntities, cachedLit) = container.repository.getCachedEntitiesAndLitigation()
+            if (cachedInc.isNotEmpty() || cachedBreaches.isNotEmpty() || cachedEntities != null || cachedLit != null) {
                 _advisoriesState.update {
                     it.copy(
                         isLoading = false,
                         incidents = cachedInc,
                         breaches = cachedBreaches,
+                        entitiesIndex = cachedEntities,
+                        litigationFeed = cachedLit,
                         isFromCache = true
                     )
                 }
+            }
+            val cachedKb = container.repository.getCachedKnowledgebaseRegistry()
+            if (cachedKb.isNotEmpty()) {
+                _knowledgeState.update { it.copy(isLoading = false, industries = cachedKb) }
             }
 
             val baseUrl = container.preferencesRepository.preferencesFlow.first().customBaseUrl
@@ -209,6 +261,44 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
         refreshDashboard(url)
         refreshNetwork(url)
         refreshAdvisories(url)
+        refreshPagesDatasets()
+    }
+
+    fun refreshPagesDatasets() {
+        viewModelScope.launch {
+            val (sectors, regions) = container.repository.fetchSectorsAndRegions()
+            _sectorsState.update {
+                it.copy(
+                    isLoading = false,
+                    sectorEditions = if (sectors.isNotEmpty()) sectors else it.sectorEditions,
+                    regions = if (regions.isNotEmpty()) regions else it.regions
+                )
+            }
+        }
+        viewModelScope.launch {
+            val atlas = container.repository.fetchAtlasDataset()
+            if (atlas != null) {
+                _networkState.update { it.copy(atlasDataset = atlas) }
+            }
+        }
+        viewModelScope.launch {
+            val (entities, lit) = container.repository.fetchEntitiesAndLitigation()
+            _advisoriesState.update {
+                it.copy(
+                    entitiesIndex = entities ?: it.entitiesIndex,
+                    litigationFeed = lit ?: it.litigationFeed
+                )
+            }
+        }
+        viewModelScope.launch {
+            val industries = container.repository.fetchKnowledgebaseRegistry()
+            _knowledgeState.update {
+                it.copy(
+                    isLoading = false,
+                    industries = if (industries.isNotEmpty()) industries else it.industries
+                )
+            }
+        }
     }
 
     fun refreshDashboard(baseUrl: String = preferences.value.customBaseUrl) {
@@ -294,7 +384,24 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
                     val statusSnap = _dashboardState.value.snapshot
                     val statusIncidents = statusSnap?.activeIncidents.orEmpty()
                     val mergedIncidents = (statusIncidents + incidents).distinctBy { it.id }
-                    val vendors = statusSnap?.vendorAdvisories.orEmpty()
+                    val incidentVendorAdvisories = mergedIncidents
+                        .filter { it.source == "vendor_advisory" }
+                        .map { inc ->
+                            VendorAdvisoryItem(
+                                id = inc.id,
+                                serviceSlug = inc.serviceId,
+                                vendorName = inc.serviceName,
+                                title = inc.title,
+                                summary = inc.summary,
+                                status = inc.severity,
+                                publishedAt = inc.updatedAt.ifBlank { inc.startedAt },
+                                url = inc.url,
+                                regionNote = if (inc.caImpacted) "Canada" else "Global",
+                                caImpacted = inc.caImpacted
+                            )
+                        }
+                    val vendors = (statusSnap?.vendorAdvisories.orEmpty() + incidentVendorAdvisories)
+                        .distinctBy { it.id }
                     _advisoriesState.update {
                         it.copy(
                             isLoading = false,
@@ -321,7 +428,11 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun selectCategory(category: ServiceCategory?) {
-        _dashboardState.update { it.copy(selectedCategory = category) }
+        _dashboardState.update { it.copy(selectedCategory = category, selectedSectorSlug = null) }
+    }
+
+    fun selectSectorSlug(slug: String?) {
+        _dashboardState.update { it.copy(selectedSectorSlug = slug, selectedCategory = null) }
     }
 
     fun toggleIssuesOnly() {
@@ -344,6 +455,10 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
         _networkState.update { it.copy(asnSearchQuery = query) }
     }
 
+    fun selectAsnTier(tier: String?) {
+        _networkState.update { it.copy(selectedAsnTier = tier) }
+    }
+
     fun updateBreachSearchQuery(query: String) {
         _advisoriesState.update { it.copy(breachSearchQuery = query) }
     }
@@ -352,14 +467,44 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
         _advisoriesState.update { it.copy(selectedBreachCategory = category) }
     }
 
+    fun toggleCanadianOnlyBreaches() {
+        _advisoriesState.update { it.copy(canadianOnlyBreaches = !it.canadianOnlyBreaches) }
+    }
+
     fun findServiceById(serviceId: String): MonitoredService? =
         _dashboardState.value.snapshot?.services?.firstOrNull { it.id == serviceId }
 
-    // --- Watchlist (eyeeh.ca ?watch= parity) ---
+    // --- Knowledgebase Domain Loader ---
+
+    fun openKnowledgeDomain(slug: String) {
+        viewModelScope.launch {
+            _knowledgeState.update {
+                it.copy(selectedDomainSlug = slug, isLoadingDomain = true, selectedDomainDetail = null)
+            }
+            val detail = container.repository.fetchKnowledgeDomainDetail(slug)
+            _knowledgeState.update {
+                it.copy(isLoadingDomain = false, selectedDomainDetail = detail)
+            }
+        }
+    }
+
+    fun closeKnowledgeDomain() {
+        _knowledgeState.update {
+            it.copy(selectedDomainSlug = null, selectedDomainDetail = null, isLoadingDomain = false)
+        }
+    }
+
+    // --- Watchlist & BYOS Custom Edition (eyeeh.ca ?watch= parity) ---
 
     fun togglePinService(serviceId: String) {
         viewModelScope.launch {
             container.preferencesRepository.togglePinnedService(serviceId)
+        }
+    }
+
+    fun setPinnedServices(ids: Set<String>) {
+        viewModelScope.launch {
+            container.preferencesRepository.setPinnedServices(ids)
         }
     }
 
@@ -442,6 +587,19 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
         val targets = _dashboardState.value.snapshot?.services.orEmpty()
             .filter { it.category == category }
         if (targets.isEmpty() || _probeLabState.value.isRunningBatch) return
+        probeServicesBatch(targets)
+    }
+
+    fun probeSectorEditionLocally(edition: SectorEdition) {
+        val allServices = _dashboardState.value.snapshot?.services.orEmpty()
+        val slugSet = edition.allServiceSlugs.toSet()
+        val targets = allServices.filter { it.id in slugSet || edition.slug in it.sectorTags }
+            .take(10)
+        if (targets.isEmpty() || _probeLabState.value.isRunningBatch) return
+        probeServicesBatch(targets)
+    }
+
+    private fun probeServicesBatch(targets: List<MonitoredService>) {
         viewModelScope.launch {
             _probeLabState.update {
                 it.copy(

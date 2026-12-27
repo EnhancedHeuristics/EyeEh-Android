@@ -102,6 +102,7 @@ fun StatusDashboardScreen(
     strings: AppStrings,
     onRefresh: () -> Unit,
     onSelectCategory: (ServiceCategory?) -> Unit,
+    onClearSectorSlug: () -> Unit,
     onToggleIssuesOnly: () -> Unit,
     onTogglePinnedOnly: () -> Unit,
     onSelectTimeframe: (HistoryTimeframe) -> Unit,
@@ -343,9 +344,30 @@ fun StatusDashboardScreen(
                                         modifier = Modifier.testTag("filter_issues_only_chip")
                                     )
                                 }
+                                if (state.selectedSectorSlug != null) {
+                                    item(key = "chip_active_sector_edition") {
+                                        FilterChip(
+                                            selected = true,
+                                            onClick = onClearSectorSlug,
+                                            label = {
+                                                Text(
+                                                    "${if (strings.isFrench) "Édition" else "Edition"}: ${state.selectedSectorSlug}"
+                                                )
+                                            },
+                                            trailingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Clear,
+                                                    contentDescription = "Clear edition filter",
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("clear_active_sector_chip")
+                                        )
+                                    }
+                                }
                                 item(key = "chip_all") {
                                     FilterChip(
-                                        selected = state.selectedCategory == null,
+                                        selected = state.selectedCategory == null && state.selectedSectorSlug == null,
                                         onClick = { onSelectCategory(null) },
                                         label = { Text(strings.allSectors) },
                                         modifier = Modifier.testTag("filter_all_sectors_chip")

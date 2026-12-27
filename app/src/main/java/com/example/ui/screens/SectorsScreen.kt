@@ -16,16 +16,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.CloudQueue
-import androidx.compose.material.icons.outlined.LocalShipping
-import androidx.compose.material.icons.outlined.PointOfSale
-import androidx.compose.material.icons.outlined.Router
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Card
@@ -38,19 +34,30 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.model.AsnHealthItem
+import com.example.data.model.CanadianRegion
 import com.example.data.model.LocalProbeResult
 import com.example.data.model.MonitoredService
+import com.example.data.model.SectorEdition
 import com.example.data.model.ServiceCategory
 import com.example.data.model.ServiceStatus
 import com.example.i18n.AppStrings
@@ -62,59 +69,32 @@ import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.MonoSmallStyle
 import com.example.ui.viewmodel.DashboardUiState
 import com.example.ui.viewmodel.ProbeLabUiState
-
-private data class SectorSummary(
-    val category: ServiceCategory,
-    val services: List<MonitoredService>,
-    val worstStatus: ServiceStatus,
-    val operationalCount: Int,
-    val issuesCount: Int,
-    val avgLatencyMs: Int?,
-    val avgUptime24h: Double?,
-    val localIssuesDetected: Int
-)
+import com.example.ui.viewmodel.SectorsUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SectorsScreen(
     dashboardState: DashboardUiState,
+    sectorsState: SectorsUiState,
+    canadianAsns: List<AsnHealthItem>,
     probeLabState: ProbeLabUiState,
     latestProbeByServiceId: Map<String, LocalProbeResult>,
     strings: AppStrings,
     onRefresh: () -> Unit,
-    onOpenSectorInStatus: (ServiceCategory) -> Unit,
-    onProbeSector: (ServiceCategory) -> Unit,
+    onOpenSectorEditionInStatus: (String) -> Unit,
+    onOpenCategoryInStatus: (ServiceCategory) -> Unit,
+    onProbeSectorEdition: (SectorEdition) -> Unit,
+    onProbeCategory: (ServiceCategory) -> Unit,
+    onOpenKnowledgeDomain: (String) -> Unit,
+    onOpenRegionInAtlas: (String) -> Unit,
     onOpenServiceDetail: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val snapshot = dashboardState.snapshot
     val services = snapshot?.services.orEmpty()
-
-    val summaries = ServiceCategory.entries
-        .mapNotNull { cat ->
-            val list = services.filter { it.category == cat }
-            if (list.isEmpty() && cat == ServiceCategory.OTHER) return@mapNotNull null
-            if (list.isEmpty() && snapshot != null && services.isNotEmpty()) return@mapNotNull null
-            val worst = list.maxByOrNull { it.status.severity }?.status ?: ServiceStatus.UNKNOWN
-            val opCount = list.count { it.status == ServiceStatus.OPERATIONAL }
-            val issueCount = list.count { it.status.isIssue }
-            val latencies = list.mapNotNull { it.latencyMs }
-            val uptimes = list.mapNotNull { it.uptime24hPct }
-            val localIssues = list.count { svc ->
-                latestProbeByServiceId[svc.id]?.localStatus?.isIssue == true
-            }
-            SectorSummary(
-                category = cat,
-                services = list,
-                worstStatus = worst,
-                operationalCount = opCount,
-                issuesCount = issueCount,
-                avgLatencyMs = latencies.takeIf { it.isNotEmpty() }?.average()?.toInt(),
-                avgUptime24h = uptimes.takeIf { it.isNotEmpty() }?.average(),
-                localIssuesDetected = localIssues
-            )
-        }
-        .sortedByDescending { it.worstStatus.severity }
+    val servicesById = remember(services) { services.associateBy { it.id } }
+    val asnsByNumber = remember(canadianAsns) { canadianAsns.mapNotNull { a -> a.asnNumber?.let { it to a } }.toMap() }
+    var selectedTab by remember { mutableIntStateOf(0) }
 
     PullToRefreshBox(
         isRefreshing = dashboardState.isRefreshing,
@@ -130,9 +110,9 @@ fun SectorsScreen(
                     .fillMaxSize()
                     .widthIn(max = 840.dp),
                 contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item(key = "sectors_header") {
+                item(key = "sectors_hero") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -140,7 +120,7 @@ fun SectorsScreen(
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = strings.sectorsHeroTitle,
@@ -148,20 +128,47 @@ fun SectorsScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = strings.sectorsHeroSubtitle,
+                                text = if (strings.isFrench) {
+                                    "10 éditions sectorielles réglementées et les 13 provinces et territoires du Canada — avec cibles SLA, sondes locales par secteur et guides associés."
+                                } else {
+                                    "10 Canadian industry sector editions and all 13 provinces & territories — with SLA targets, one-tap local sector sweeps, and linked regulatory playbooks."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                SegmentedButton(
+                                    selected = selectedTab == 0,
+                                    onClick = { selectedTab = 0 },
+                                    shape = SegmentedButtonDefaults.itemShape(0, 2),
+                                    modifier = Modifier.testTag("sectors_tab_editions")
+                                ) {
+                                    Text(
+                                        if (strings.isFrench) "10 Éditions (${sectorsState.sectorEditions.size.coerceAtLeast(6)})"
+                                        else "10 Editions (${sectorsState.sectorEditions.size.coerceAtLeast(6)})",
+                                        maxLines = 1
+                                    )
+                                }
+                                SegmentedButton(
+                                    selected = selectedTab == 1,
+                                    onClick = { selectedTab = 1 },
+                                    shape = SegmentedButtonDefaults.itemShape(1, 2),
+                                    modifier = Modifier.testTag("sectors_tab_regions")
+                                ) {
+                                    Text(
+                                        if (strings.isFrench) "13 Régions (${sectorsState.regions.size})"
+                                        else "13 Regions (${sectorsState.regions.size})",
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                             if (probeLabState.isRunningBatch && probeLabState.batchTotalCount > 0) {
-                                Spacer(Modifier.height(4.dp))
                                 LinearProgressIndicator(
-                                    progress = {
-                                        probeLabState.batchCompletedCount.toFloat() / probeLabState.batchTotalCount.toFloat()
-                                    },
+                                    progress = { probeLabState.batchCompletedCount.toFloat() / probeLabState.batchTotalCount.toFloat() },
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Text(
-                                    text = "${strings.probingNow} ${probeLabState.batchCompletedCount}/${probeLabState.batchTotalCount}",
+                                    text = "${strings.runningBatch} ${probeLabState.batchCompletedCount}/${probeLabState.batchTotalCount}",
                                     style = MonoSmallStyle,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -171,70 +178,120 @@ fun SectorsScreen(
                 }
 
                 if (snapshot?.isFromCache == true) {
-                    item(key = "sectors_offline_banner") {
-                        OfflineCacheBanner(
-                            fetchedAtMs = snapshot.fetchedAtEpochMs,
-                            strings = strings
-                        )
+                    item(key = "sectors_cache") {
+                        OfflineCacheBanner(fetchedAtMs = snapshot.fetchedAtEpochMs, strings = strings)
                     }
                 }
 
-                if (dashboardState.isLoading && snapshot == null) {
-                    item(key = "sectors_loading") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(36.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator()
+                if (selectedTab == 0) {
+                    if (sectorsState.sectorEditions.isNotEmpty()) {
+                        items(sectorsState.sectorEditions, key = { it.slug }) { edition ->
+                            val matchedServices = edition.allServiceSlugs.mapNotNull { servicesById[it] }
+                                .ifEmpty { services.filter { edition.slug in it.sectorTags } }
+                            SectorEditionCard(
+                                edition = edition,
+                                matchedServices = matchedServices,
+                                latestProbeByServiceId = latestProbeByServiceId,
+                                isBatchRunning = probeLabState.isRunningBatch,
+                                strings = strings,
+                                onViewServices = { onOpenSectorEditionInStatus(edition.slug) },
+                                onProbeSector = { onProbeSectorEdition(edition) },
+                                onOpenPlaybook = { edition.kbSlug?.let(onOpenKnowledgeDomain) },
+                                onOpenServiceDetail = onOpenServiceDetail
+                            )
+                        }
+                    } else if (dashboardState.isLoading && services.isEmpty()) {
+                        item(key = "sectors_loading") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(36.dp),
+                                contentAlignment = Alignment.Center
+                            ) { CircularProgressIndicator() }
+                        }
+                    } else {
+                        // Fallback category cards while sectors.json loads
+                        val fallbackCats = ServiceCategory.entries.filter { c -> services.any { it.category == c } }
+                        items(fallbackCats, key = { it.key }) { cat ->
+                            val list = services.filter { it.category == cat }
+                            FallbackCategoryCard(
+                                category = cat,
+                                services = list,
+                                isBatchRunning = probeLabState.isRunningBatch,
+                                strings = strings,
+                                onViewServices = { onOpenCategoryInStatus(cat) },
+                                onProbeSector = { onProbeCategory(cat) }
+                            )
                         }
                     }
                 } else {
-                    items(summaries, key = { it.category.key }) { summary ->
-                        SectorScorecard(
-                            summary = summary,
-                            isBatchRunning = probeLabState.isRunningBatch,
-                            strings = strings,
-                            onViewServices = { onOpenSectorInStatus(summary.category) },
-                            onProbeSector = { onProbeSector(summary.category) },
-                            onOpenService = onOpenServiceDetail
-                        )
+                    if (sectorsState.regions.isEmpty()) {
+                        item(key = "regions_loading") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(32.dp),
+                                contentAlignment = Alignment.Center
+                            ) { CircularProgressIndicator() }
+                        }
+                    } else {
+                        items(sectorsState.regions, key = { it.code }) { region ->
+                            val regionAsns = region.primaryAsns.mapNotNull { asnsByNumber[it] }
+                                .ifEmpty { canadianAsns.filter { region.code in it.provinces } }
+                            RegionJurisdictionCard(
+                                region = region,
+                                regionAsns = regionAsns,
+                                strings = strings,
+                                onOpenInAtlas = { onOpenRegionInAtlas(region.code) }
+                            )
+                        }
                     }
                 }
 
-                item(key = "bottom_pad") { Spacer(Modifier.height(16.dp)) }
+                item(key = "sectors_bottom") { Spacer(Modifier.height(16.dp)) }
             }
         }
     }
 }
 
 @Composable
-private fun SectorScorecard(
-    summary: SectorSummary,
+private fun SectorEditionCard(
+    edition: SectorEdition,
+    matchedServices: List<MonitoredService>,
+    latestProbeByServiceId: Map<String, LocalProbeResult>,
     isBatchRunning: Boolean,
     strings: AppStrings,
     onViewServices: () -> Unit,
     onProbeSector: () -> Unit,
-    onOpenService: (String) -> Unit
+    onOpenPlaybook: () -> Unit,
+    onOpenServiceDetail: (String) -> Unit
 ) {
     val palette = LocalStatusPalette.current
-    val healthRatio = if (summary.services.isNotEmpty()) {
-        summary.operationalCount.toFloat() / summary.services.size.toFloat()
-    } else {
-        0f
-    }
+    val polled = matchedServices.filter { !it.isLinkOnly }
+    val opCount = polled.count { it.status == ServiceStatus.OPERATIONAL }
+    val issueCount = polled.count { it.status.isIssue }
+    val worstStatus = polled.maxByOrNull { it.status.severity }?.status
+        ?: if (matchedServices.isNotEmpty()) ServiceStatus.OPERATIONAL else ServiceStatus.OPERATIONAL
+    val healthRatio = if (polled.isEmpty()) 1f else opCount.toFloat() / polled.size.toFloat()
+    val latencies = matchedServices.mapNotNull { it.latencyMs }
+    val avgLatency = latencies.takeIf { it.isNotEmpty() }?.average()?.toInt()
+    val uptimes = matchedServices.mapNotNull { it.uptime24hPct }
+    val avgUptime = uptimes.takeIf { it.isNotEmpty() }?.average()
+    val localIssues = matchedServices.count { latestProbeByServiceId[it.id]?.localStatus?.isIssue == true }
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("sector_card_${summary.category.key}"),
+            .testTag("sector_card_${edition.slug}"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(
+            width = if (issueCount > 0 || localIssues > 0) 1.5.dp else 1.dp,
+            color = if (issueCount > 0) statusColor(worstStatus) else MaterialTheme.colorScheme.outlineVariant
+        )
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -242,48 +299,70 @@ private fun SectorScorecard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
+                            .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = sectorIcon(summary.category),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
+                        Text(
+                            text = edition.code,
+                            style = MonoSmallStyle,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = strings.categoryLabel(summary.category),
+                            text = edition.localizedName(strings.isFrench),
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = sectorBrief(summary.category, strings.isFrench),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            text = "${edition.criticalSlugs.size} critical • ${edition.allServiceSlugs.size} tracked" +
+                                (edition.slaTargetPct?.let { " • SLA ${it}%" } ?: ""),
+                            style = MonoSmallStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                StatusBadgePill(status = summary.worstStatus, strings = strings)
+                StatusBadgePill(status = worstStatus, strings = strings)
             }
 
-            // Sector health progress bar
+            Text(
+                text = edition.localizedTagline(strings.isFrench),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (edition.frameworks.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(edition.frameworks.take(5)) { fw ->
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Text(
+                                text = fw,
+                                style = MonoSmallStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             LinearProgressIndicator(
                 progress = { healthRatio },
-                color = if (summary.issuesCount == 0) palette.operational else statusColor(summary.worstStatus),
+                color = if (issueCount > 0) statusColor(worstStatus) else palette.operational,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -295,103 +374,104 @@ private fun SectorScorecard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                SectorKpi(
-                    label = strings.servicesCountLabel,
-                    value = "${summary.operationalCount}/${summary.services.size}",
-                    modifier = Modifier.weight(1f)
-                )
-                SectorKpi(
-                    label = strings.avgUptimeLabel,
-                    value = summary.avgUptime24h?.let { String.format("%.2f%%", it) } ?: "—",
-                    modifier = Modifier.weight(1f)
-                )
-                SectorKpi(
-                    label = strings.avgLatencyLabel,
-                    value = summary.avgLatencyMs?.let { "${it} ms" } ?: "—",
-                    modifier = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.avgUptimeLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = avgUptime?.let { String.format("%.2f%%", it) } ?: "—",
+                        style = MonoMetricStyle,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(strings.avgLatencyLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = avgLatency?.let { "${it} ms" } ?: "—",
+                        style = MonoMetricStyle,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("BYOS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = "${edition.byosPresets.size} presets",
+                        style = MonoSmallStyle,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
 
-            if (summary.services.isNotEmpty()) {
+            if (matchedServices.isNotEmpty()) {
                 HorizontalDivider()
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    summary.services.take(4).forEach { svc ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                matchedServices.take(3).forEach { svc ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = svc.localizedName(strings.isFrench),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { onOpenServiceDetail(svc.id) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(statusColor(svc.status))
-                                )
-                                Text(
-                                    text = svc.localizedName(strings.isFrench),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
                             Text(
                                 text = svc.latencyMs?.let { "${it}ms" } ?: strings.statusLabel(svc.status),
                                 style = MonoSmallStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = statusColor(svc.status)
                             )
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
-                    }
-                    if (summary.services.size > 4) {
-                        Text(
-                            text = if (strings.isFrench) {
-                                "+ ${summary.services.size - 4} autres services dans ce secteur"
-                            } else {
-                                "+ ${summary.services.size - 4} more services in this sector"
-                            },
-                            style = MonoSmallStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilledTonalButton(
                     onClick = onProbeSector,
-                    enabled = !isBatchRunning && summary.services.isNotEmpty(),
+                    enabled = !isBatchRunning && matchedServices.isNotEmpty(),
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("probe_sector_${summary.category.key}")
+                        .testTag("probe_sector_${edition.slug}")
                 ) {
                     Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text(strings.probeSectorAction, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-
                 OutlinedButton(
-                    onClick = {
-                        if (summary.services.size == 1) {
-                            onOpenService(summary.services.first().id)
-                        } else {
-                            onViewServices()
-                        }
-                    },
+                    onClick = onViewServices,
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("view_sector_${summary.category.key}")
+                        .testTag("view_sector_${edition.slug}")
                 ) {
                     Text(strings.viewServicesAction, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+            }
+
+            if (edition.kbSlug != null) {
+                TextButton(
+                    onClick = onOpenPlaybook,
+                    modifier = Modifier.testTag("open_sector_kb_${edition.slug}")
+                ) {
+                    Icon(Icons.Outlined.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (strings.isFrench) {
+                            edition.kbTitleFr ?: "Ouvrir le guide réglementaire"
+                        } else {
+                            edition.kbTitleEn ?: "Open Regulatory Playbook"
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -399,41 +479,120 @@ private fun SectorScorecard(
 }
 
 @Composable
-private fun SectorKpi(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MonoMetricStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+private fun RegionJurisdictionCard(
+    region: CanadianRegion,
+    regionAsns: List<AsnHealthItem>,
+    strings: AppStrings,
+    onOpenInAtlas: () -> Unit
+) {
+    val worstStatus = regionAsns.maxByOrNull { it.status.severity }?.status ?: ServiceStatus.OPERATIONAL
+    val opCount = regionAsns.count { it.status == ServiceStatus.OPERATIONAL }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("region_card_${region.code}"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = region.code,
+                            style = MonoSmallStyle,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = region.localizedName(strings.isFrench),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "${if (strings.isFrench) region.capitalFr else region.capitalEn} • ${region.primaryAsns.size} primary ASNs",
+                            style = MonoSmallStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                StatusBadgePill(status = worstStatus, strings = strings)
+            }
+
+            if (regionAsns.isNotEmpty()) {
+                Text(
+                    text = "$opCount/${regionAsns.size} ASNs operational • " +
+                        regionAsns.take(4).joinToString(", ") { "${it.name} (${it.asn})" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            TextButton(
+                onClick = onOpenInAtlas,
+                modifier = Modifier.testTag("region_atlas_${region.code}")
+            ) {
+                Icon(Icons.Outlined.Public, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (strings.isFrench) "Voir BGP & Atlas (${region.code})" else "Inspect ${region.code} BGP & Atlas")
+            }
+        }
     }
 }
 
-private fun sectorIcon(category: ServiceCategory): ImageVector = when (category) {
-    ServiceCategory.PRODUCTIVITY_CLOUD -> Icons.Outlined.CloudQueue
-    ServiceCategory.NETWORK_SECURITY -> Icons.Outlined.Shield
-    ServiceCategory.POS_PAYMENTS -> Icons.Outlined.PointOfSale
-    ServiceCategory.ACCOUNTING_HR -> Icons.Outlined.AccountBalance
-    ServiceCategory.TELECOM_ISP -> Icons.Outlined.Router
-    ServiceCategory.SHIPPING_GOV -> Icons.Outlined.LocalShipping
-    ServiceCategory.OTHER -> Icons.Outlined.Widgets
-}
-
-private fun sectorBrief(category: ServiceCategory, isFrench: Boolean): String = if (isFrench) {
-    when (category) {
-        ServiceCategory.PRODUCTIVITY_CLOUD -> "Identité OIDC, messagerie d'entreprise, collaboration et infonuagique"
-        ServiceCategory.NETWORK_SECURITY -> "DNS, CDN, pare-feu, stockage infonuagique et sécurité physique"
-        ServiceCategory.POS_PAYMENTS -> "Terminaux PDV canadiens, Interac, Moneris, Square et commerce en ligne"
-        ServiceCategory.ACCOUNTING_HR -> "Plateformes canadiennes de paie, comptabilité et gestion RH"
-        ServiceCategory.TELECOM_ISP -> "Dorsales BGP, routage ASN et connectivité des FSI canadiens"
-        ServiceCategory.SHIPPING_GOV -> "Postes Canada, messageries et portails gouvernementaux canadiens"
-        ServiceCategory.OTHER -> "Services d'infrastructure et plateformes surveillés"
-    }
-} else {
-    when (category) {
-        ServiceCategory.PRODUCTIVITY_CLOUD -> "OIDC identity providers, enterprise mail, collaboration & cloud suites"
-        ServiceCategory.NETWORK_SECURITY -> "DNS edge, CDN, firewalls, cloud storage & physical security platforms"
-        ServiceCategory.POS_PAYMENTS -> "Canadian retail POS, Interac, Moneris, Square & e-commerce gateways"
-        ServiceCategory.ACCOUNTING_HR -> "Canadian payroll, accounting, tax & workforce platforms"
-        ServiceCategory.TELECOM_ISP -> "Canadian ISP backbones, ASN BGP routing & regional carrier health"
-        ServiceCategory.SHIPPING_GOV -> "Canada Post, parcel carriers & federal/provincial digital portals"
-        ServiceCategory.OTHER -> "Additional monitored business infrastructure services"
+@Composable
+private fun FallbackCategoryCard(
+    category: ServiceCategory,
+    services: List<MonitoredService>,
+    isBatchRunning: Boolean,
+    strings: AppStrings,
+    onViewServices: () -> Unit,
+    onProbeSector: () -> Unit
+) {
+    val worst = services.maxByOrNull { it.status.severity }?.status ?: ServiceStatus.OPERATIONAL
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(strings.categoryLabel(category), style = MaterialTheme.typography.titleMedium)
+                StatusBadgePill(status = worst, strings = strings)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = onProbeSector, enabled = !isBatchRunning, modifier = Modifier.weight(1f)) {
+                    Text(strings.probeSectorAction)
+                }
+                OutlinedButton(onClick = onViewServices, modifier = Modifier.weight(1f)) {
+                    Text(strings.viewServicesAction)
+                }
+            }
+        }
     }
 }

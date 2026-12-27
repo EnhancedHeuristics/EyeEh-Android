@@ -5,13 +5,21 @@ import com.example.data.local.CachedPayloadEntity
 import com.example.data.local.LocalProbeDao
 import com.example.data.local.toDomain
 import com.example.data.local.toEntity
+import com.example.data.model.AtlasDataset
 import com.example.data.model.BreachAdvisoryItem
 import com.example.data.model.CanadianNetworkHealth
+import com.example.data.model.CanadianRegion
+import com.example.data.model.EntityIndexSummary
 import com.example.data.model.IncidentItem
+import com.example.data.model.KnowledgeDomainDetail
+import com.example.data.model.KnowledgeIndustrySummary
+import com.example.data.model.LitigationFeedSummary
 import com.example.data.model.LocalProbeResult
+import com.example.data.model.SectorEdition
 import com.example.data.model.StatusSnapshot
 import com.example.data.remote.EyeEhApiClient
 import com.example.data.remote.EyeEhJsonParser
+import com.example.data.remote.EyeEhPagesJsonParser
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -72,7 +80,9 @@ class EyeEhRepository(
             )
         }
 
-        val catalogMap = EyeEhJsonParser.parseCatalog(catalogPair.first?.jsonBody)
+        val catalogRaw = catalogPair.first?.jsonBody
+            ?: fetchPagesOrCached(KEY_CATALOG_FALLBACK, EyeEhApiClient.ASSET_CATALOG_FALLBACK).first?.jsonBody
+        val catalogMap = EyeEhJsonParser.parseCatalog(catalogRaw)
         val history24h = EyeEhJsonParser.parseHistoryUptimeMap(h24Pair.first?.jsonBody)
         val history90d = EyeEhJsonParser.parseHistoryUptimeMap(h90Pair.first?.jsonBody)
 
@@ -140,6 +150,58 @@ class EyeEhRepository(
         return incidents to breaches
     }
 
+    // --- Cloudflare Pages Static Datasets (Sectors, Regions, Physical Atlas, Intelligence, Knowledgebase) ---
+
+    suspend fun fetchSectorsAndRegions(): Pair<List<SectorEdition>, List<CanadianRegion>> = coroutineScope {
+        val secDef = async { fetchPagesOrCached(KEY_SECTORS, EyeEhApiClient.ASSET_SECTORS) }
+        val regDef = async { fetchPagesOrCached(KEY_REGIONS_CA, EyeEhApiClient.ASSET_REGIONS_CA) }
+        val sectors = EyeEhPagesJsonParser.parseSectors(secDef.await().first?.jsonBody)
+        val regions = EyeEhPagesJsonParser.parseRegionsCa(regDef.await().first?.jsonBody)
+        sectors to regions
+    }
+
+    suspend fun getCachedSectorsAndRegions(): Pair<List<SectorEdition>, List<CanadianRegion>> {
+        val sectors = EyeEhPagesJsonParser.parseSectors(cacheDao.getByKey(KEY_SECTORS)?.jsonBody)
+        val regions = EyeEhPagesJsonParser.parseRegionsCa(cacheDao.getByKey(KEY_REGIONS_CA)?.jsonBody)
+        return sectors to regions
+    }
+
+    suspend fun fetchAtlasDataset(): AtlasDataset? {
+        val (entity, _, _) = fetchPagesOrCached(KEY_ATLAS, EyeEhApiClient.ASSET_ATLAS)
+        return EyeEhPagesJsonParser.parseAtlas(entity?.jsonBody)
+    }
+
+    suspend fun getCachedAtlasDataset(): AtlasDataset? =
+        EyeEhPagesJsonParser.parseAtlas(cacheDao.getByKey(KEY_ATLAS)?.jsonBody)
+
+    suspend fun fetchEntitiesAndLitigation(): Pair<EntityIndexSummary?, LitigationFeedSummary?> = coroutineScope {
+        val entDef = async { fetchPagesOrCached(KEY_ENTITIES, EyeEhApiClient.ASSET_ENTITIES) }
+        val litDef = async { fetchPagesOrCached(KEY_LITIGATION, EyeEhApiClient.ASSET_LITIGATION) }
+        val entities = EyeEhPagesJsonParser.parseEntitiesIndex(entDef.await().first?.jsonBody)
+        val litigation = EyeEhPagesJsonParser.parseLitigationFeed(litDef.await().first?.jsonBody)
+        entities to litigation
+    }
+
+    suspend fun getCachedEntitiesAndLitigation(): Pair<EntityIndexSummary?, LitigationFeedSummary?> {
+        val entities = EyeEhPagesJsonParser.parseEntitiesIndex(cacheDao.getByKey(KEY_ENTITIES)?.jsonBody)
+        val litigation = EyeEhPagesJsonParser.parseLitigationFeed(cacheDao.getByKey(KEY_LITIGATION)?.jsonBody)
+        return entities to litigation
+    }
+
+    suspend fun fetchKnowledgebaseRegistry(): List<KnowledgeIndustrySummary> {
+        val (entity, _, _) = fetchPagesOrCached(KEY_KNOWLEDGEBASE, EyeEhApiClient.ASSET_KNOWLEDGEBASE)
+        return EyeEhPagesJsonParser.parseKnowledgebaseRegistry(entity?.jsonBody)
+    }
+
+    suspend fun getCachedKnowledgebaseRegistry(): List<KnowledgeIndustrySummary> =
+        EyeEhPagesJsonParser.parseKnowledgebaseRegistry(cacheDao.getByKey(KEY_KNOWLEDGEBASE)?.jsonBody)
+
+    suspend fun fetchKnowledgeDomainDetail(slug: String): KnowledgeDomainDetail? {
+        val key = "kb_$slug"
+        val (entity, _, _) = fetchPagesOrCached(key, EyeEhApiClient.knowledgeDomainAsset(slug))
+        return EyeEhPagesJsonParser.parseKnowledgeDomainDetail(entity?.jsonBody)
+    }
+
     suspend fun fetchRawEndpointPayload(
         baseUrl: String,
         cacheKey: String,
@@ -153,10 +215,6 @@ class EyeEhRepository(
         }
     }
 
-    /**
-     * Fetches an endpoint using conditional ETag caching.
-     * Returns Triple(entityOrNull, isFromOfflineCache, errorOrNull).
-     */
     private suspend fun fetchOrCached(
         baseUrl: String,
         key: String,
@@ -192,13 +250,54 @@ class EyeEhRepository(
         )
     }
 
+    private suspend fun fetchPagesOrCached(
+        key: String,
+        assetPath: String
+    ): Triple<CachedPayloadEntity?, Boolean, Throwable?> {
+        val cached = cacheDao.getByKey(key)
+        val networkResult = apiClient.fetchPagesAsset(assetPath, cached?.etag)
+        return networkResult.fold(
+            onSuccess = { fetched ->
+                val now = System.currentTimeMillis()
+                if (fetched.notModified && cached != null) {
+                    val refreshed = cached.copy(fetchedAtEpochMs = now)
+                    cacheDao.upsert(refreshed)
+                    Triple(refreshed, false, null)
+                } else {
+                    val entity = CachedPayloadEntity(
+                        endpointKey = key,
+                        jsonBody = fetched.body.orEmpty(),
+                        fetchedAtEpochMs = now,
+                        etag = fetched.etag
+                    )
+                    cacheDao.upsert(entity)
+                    Triple(entity, false, null)
+                }
+            },
+            onFailure = { error ->
+                if (cached != null) {
+                    Triple(cached, true, error)
+                } else {
+                    Triple(null, false, error)
+                }
+            }
+        )
+    }
+
     companion object {
         const val KEY_STATUS = "status"
         const val KEY_CATALOG = "catalog"
+        const val KEY_CATALOG_FALLBACK = "catalog_fallback"
         const val KEY_INCIDENTS = "incidents"
         const val KEY_BREACHES = "breaches"
         const val KEY_NETWORK_CA = "network_ca"
         const val KEY_HISTORY_24H = "history_24h"
         const val KEY_HISTORY_90D = "history_90d"
+        const val KEY_SECTORS = "pages_sectors"
+        const val KEY_REGIONS_CA = "pages_regions_ca"
+        const val KEY_ATLAS = "pages_atlas"
+        const val KEY_ENTITIES = "pages_entities"
+        const val KEY_LITIGATION = "pages_litigation"
+        const val KEY_KNOWLEDGEBASE = "pages_knowledgebase"
     }
 }

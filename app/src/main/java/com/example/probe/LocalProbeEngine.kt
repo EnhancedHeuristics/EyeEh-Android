@@ -226,6 +226,7 @@ class LocalProbeEngine(
         val localStatus = evaluateLocalStatus(
             probeType = probeType,
             systemDnsSuccess = systemDnsSuccess,
+            dohSuccess = dohAd != null || (dohSummary != null && !dohSummary.contains("unavailable", ignoreCase = true)),
             tcpSamples = tcpSamples,
             httpCode = httpCode,
             oidcValid = oidcValid,
@@ -296,62 +297,70 @@ class LocalProbeEngine(
     )
 
     private fun queryDoHDnssec(host: String, type: String = "A"): DoHResponse {
-        return runCatching {
-            val url = "https://cloudflare-dns.com/dns-query?name=$host&type=$type&do=true"
-            val request = Request.Builder()
-                .url(url)
-                .header("Accept", "application/dns-json")
-                .header("User-Agent", "EyeEh-Android-Probe/1.0")
-                .build()
-            baseHttpClient.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    throw IOException("DoH HTTP ${resp.code}")
-                }
-                val json = JSONObject(resp.body?.string().orEmpty())
-                val status = json.optInt("Status", -1)
-                val ad = json.optBoolean("AD", false)
-                val answers = json.optJSONArray("Answer")
-                val records = mutableListOf<String>()
-                var hasRrsig = false
-                if (answers != null) {
-                    for (i in 0 until answers.length()) {
-                        val a = answers.optJSONObject(i) ?: continue
-                        val recType = a.optInt("type", 0)
-                        val data = a.optString("data")
-                        if (recType == 46) {
-                            hasRrsig = true
-                        } else if (data.isNotBlank() && records.size < 3) {
-                            records.add(data)
+        val endpoints = listOf(
+            "https://cloudflare-dns.com/dns-query?name=$host&type=$type&do=true",
+            "https://dns.google/resolve?name=$host&type=$type&do=1"
+        )
+        var lastError: String? = null
+        for (url in endpoints) {
+            val attempt = runCatching {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("Accept", "application/dns-json")
+                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) EyeEh-Android-Probe/2.0")
+                    .build()
+                baseHttpClient.newCall(request).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        throw IOException("DoH HTTP ${resp.code}")
+                    }
+                    val json = JSONObject(resp.body?.string().orEmpty())
+                    val status = json.optInt("Status", -1)
+                    val ad = json.optBoolean("AD", false)
+                    val answers = json.optJSONArray("Answer")
+                    val records = mutableListOf<String>()
+                    var hasRrsig = false
+                    if (answers != null) {
+                        for (i in 0 until answers.length()) {
+                            val a = answers.optJSONObject(i) ?: continue
+                            val recType = a.optInt("type", 0)
+                            val data = a.optString("data")
+                            if (recType == 46) {
+                                hasRrsig = true
+                            } else if (data.isNotBlank() && records.size < 3) {
+                                records.add(data)
+                            }
                         }
                     }
+                    val rcodeLabel = when (status) {
+                        0 -> "NOERROR"
+                        2 -> "SERVFAIL"
+                        3 -> "NXDOMAIN"
+                        else -> "RCODE=$status"
+                    }
+                    val sigLabel = if (ad) "AD=1 (DNSSEC)" else if (hasRrsig) "RRSIG" else "AD=0"
+                    val answerText = if (records.isNotEmpty()) records.joinToString(", ") else "No $type records"
+                    DoHResponse(
+                        adFlag = ad,
+                        rcode = status,
+                        summary = "$rcodeLabel • $sigLabel • $answerText"
+                    )
                 }
-                val rcodeLabel = when (status) {
-                    0 -> "NOERROR"
-                    2 -> "SERVFAIL"
-                    3 -> "NXDOMAIN"
-                    else -> "RCODE=$status"
-                }
-                val sigLabel = if (ad) "AD=1 (DNSSEC)" else if (hasRrsig) "RRSIG" else "AD=0"
-                val answerText = if (records.isNotEmpty()) records.joinToString(", ") else "No $type records"
-                DoHResponse(
-                    adFlag = ad,
-                    rcode = status,
-                    summary = "$rcodeLabel • $sigLabel • $answerText"
-                )
             }
-        }.getOrElse { err ->
-            DoHResponse(
-                adFlag = null,
-                rcode = null,
-                summary = "DoH unavailable",
-                error = err.message ?: "DoH error"
-            )
+            if (attempt.isSuccess) return attempt.getOrThrow()
+            lastError = attempt.exceptionOrNull()?.message ?: "DoH error"
         }
+        return DoHResponse(
+            adFlag = null,
+            rcode = null,
+            summary = "DoH unavailable",
+            error = lastError ?: "DoH error"
+        )
     }
 
     private fun evaluateLocalStatus(
         probeType: LocalProbeType,
         systemDnsSuccess: Boolean,
+        dohSuccess: Boolean,
         tcpSamples: List<Long>,
         httpCode: Int?,
         oidcValid: Boolean?,
@@ -360,7 +369,11 @@ class LocalProbeEngine(
     ): ServiceStatus {
         return when (probeType) {
             LocalProbeType.DNS_DNSSEC -> {
-                if (systemDnsSuccess) ServiceStatus.OPERATIONAL else ServiceStatus.MAJOR_OUTAGE
+                when {
+                    systemDnsSuccess && dohSuccess -> ServiceStatus.OPERATIONAL
+                    systemDnsSuccess || dohSuccess -> ServiceStatus.DEGRADED
+                    else -> ServiceStatus.MAJOR_OUTAGE
+                }
             }
             LocalProbeType.TCP_LATENCY -> {
                 when {

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Button
@@ -39,12 +40,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +61,9 @@ import com.example.data.model.LocalProbeResult
 import com.example.data.model.LocalProbeType
 import com.example.data.model.MonitoredService
 import com.example.data.model.TickEntry
+import com.example.data.remote.EyeEhApiClient
 import com.example.i18n.AppStrings
+import kotlinx.coroutines.launch
 import com.example.probe.ProbeProgressStep
 import com.example.ui.components.ComparisonVerdictCard
 import com.example.ui.components.LatencyWaterfallBar
@@ -73,6 +79,7 @@ import com.example.ui.theme.MonoSmallStyle
 fun ServiceDetailScreen(
     service: MonitoredService?,
     isPinned: Boolean,
+    baseUrl: String,
     serviceProbeHistory: List<LocalProbeResult>,
     isProbing: Boolean,
     probeStep: ProbeProgressStep?,
@@ -83,11 +90,14 @@ fun ServiceDetailScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     var selectedProbeType by remember { mutableStateOf(LocalProbeType.FULL_SUITE) }
     var timeframe by remember { mutableStateOf(HistoryTimeframe.HOURS_24) }
     var inspectedTick by remember(timeframe) { mutableStateOf<Pair<Int, TickEntry>?>(null) }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -278,22 +288,66 @@ fun ServiceDetailScreen(
                                 )
                             }
 
-                            service.vendorStatusUrl?.let { vendorUrl ->
+                            val diagMeta = listOfNotNull(
+                                service.confidenceLevel?.takeIf { it.isNotBlank() }?.let { "Confidence: $it" },
+                                service.suspectedCause?.takeIf { it.isNotBlank() }?.let { "Cause: $it" },
+                                if (service.caCloudRegions.isNotEmpty()) "CA Regions: ${service.caCloudRegions.joinToString(", ")}" else null
+                            ).joinToString(" • ")
+                            if (diagMeta.isNotBlank()) {
+                                Text(
+                                    text = diagMeta,
+                                    style = MonoSmallStyle,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                service.vendorStatusUrl?.let { vendorUrl ->
+                                    OutlinedButton(
+                                        onClick = {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(vendorUrl)))
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("open_vendor_status_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(strings.vendorStatusPage, maxLines = 1)
+                                    }
+                                }
                                 OutlinedButton(
                                     onClick = {
-                                        runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(vendorUrl)))
+                                        val badgeUrl = EyeEhApiClient.statusBadgeUrl(baseUrl, service.id)
+                                        copyToClipboard(
+                                            context,
+                                            "EyeEh SVG Badge",
+                                            "![${service.nameEn} status]($badgeUrl)"
+                                        )
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                if (strings.isFrench) "Badge SVG copié." else "SVG status badge markdown copied."
+                                            )
                                         }
                                     },
-                                    modifier = Modifier.testTag("open_vendor_status_button")
+                                    modifier = Modifier.testTag("copy_service_svg_badge_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                        imageVector = Icons.Outlined.ContentCopy,
                                         contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(strings.vendorStatusPage)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("SVG Badge", maxLines = 1)
                                 }
                             }
                         }

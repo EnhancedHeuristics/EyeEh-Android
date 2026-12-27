@@ -152,6 +152,8 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val transport by viewModel.transportInfo.collectAsStateWithLifecycle()
     val dashboardState by viewModel.dashboardState.collectAsStateWithLifecycle()
+    val sectorsState by viewModel.sectorsState.collectAsStateWithLifecycle()
+    val knowledgeState by viewModel.knowledgeState.collectAsStateWithLifecycle()
     val networkState by viewModel.networkState.collectAsStateWithLifecycle()
     val advisoriesState by viewModel.advisoriesState.collectAsStateWithLifecycle()
     val probeLabState by viewModel.probeLabState.collectAsStateWithLifecycle()
@@ -327,6 +329,7 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
                             strings = strings,
                             onRefresh = { viewModel.refreshDashboard() },
                             onSelectCategory = viewModel::selectCategory,
+                            onClearSectorSlug = { viewModel.selectSectorSlug(null) },
                             onToggleIssuesOnly = viewModel::toggleIssuesOnly,
                             onTogglePinnedOnly = viewModel::togglePinnedOnly,
                             onSelectTimeframe = viewModel::selectTimeframe,
@@ -345,16 +348,36 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
                     composable<SectorsRoute> {
                         SectorsScreen(
                             dashboardState = dashboardState,
+                            sectorsState = sectorsState,
+                            canadianAsns = networkState.networkHealth?.asns.orEmpty(),
                             probeLabState = probeLabState,
                             latestProbeByServiceId = latestProbeByServiceId,
                             strings = strings,
-                            onRefresh = { viewModel.refreshDashboard() },
-                            onOpenSectorInStatus = { category ->
+                            onRefresh = {
+                                viewModel.refreshDashboard()
+                                viewModel.refreshPagesDatasets()
+                            },
+                            onOpenSectorEditionInStatus = { slug ->
+                                viewModel.selectSectorSlug(slug)
+                                navigateTopLevel(StatusRoute)
+                            },
+                            onOpenCategoryInStatus = { category ->
                                 viewModel.selectCategory(category)
                                 navigateTopLevel(StatusRoute)
                             },
-                            onProbeSector = { category ->
+                            onProbeSectorEdition = { edition ->
+                                viewModel.probeSectorEditionLocally(edition)
+                            },
+                            onProbeCategory = { category ->
                                 viewModel.probeSectorLocally(category)
+                            },
+                            onOpenKnowledgeDomain = { kbSlug ->
+                                viewModel.openKnowledgeDomain(kbSlug)
+                                navController.navigate(KnowledgeRoute)
+                            },
+                            onOpenRegionInAtlas = { regionCode ->
+                                viewModel.updateAsnSearchQuery(regionCode)
+                                navigateTopLevel(NetworkRoute)
                             },
                             onOpenServiceDetail = { id ->
                                 navController.navigate(ServiceDetailRoute(id))
@@ -382,8 +405,12 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
                         NetworkBgpScreen(
                             state = networkState,
                             strings = strings,
-                            onRefresh = { viewModel.refreshNetwork() },
+                            onRefresh = {
+                                viewModel.refreshNetwork()
+                                viewModel.refreshPagesDatasets()
+                            },
                             onAsnSearchChange = viewModel::updateAsnSearchQuery,
+                            onSelectAsnTier = viewModel::selectAsnTier,
                             onRunLocalCaDnssec = viewModel::runLocalCaDnssecChecks,
                             onProbeAtlasHub = { label, host ->
                                 viewModel.probeHostDirect(label, host)
@@ -396,16 +423,30 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
                         AdvisoriesScreen(
                             state = advisoriesState,
                             strings = strings,
-                            onRefresh = { viewModel.refreshAdvisories() },
+                            onRefresh = {
+                                viewModel.refreshAdvisories()
+                                viewModel.refreshPagesDatasets()
+                            },
                             onBreachSearchChange = viewModel::updateBreachSearchQuery,
-                            onSelectBreachCategory = viewModel::selectBreachCategory
+                            onSelectBreachCategory = viewModel::selectBreachCategory,
+                            onToggleCanadianOnlyBreaches = viewModel::toggleCanadianOnlyBreaches
                         )
                     }
 
                     composable<KnowledgeRoute> {
                         KnowledgeScreen(
+                            knowledgeState = knowledgeState,
+                            services = dashboardState.snapshot?.services.orEmpty(),
+                            pinnedServiceIds = preferences.pinnedServiceIds,
+                            baseUrl = preferences.customBaseUrl,
                             strings = strings,
-                            onBack = { navController.popBackStack() },
+                            onBack = {
+                                viewModel.closeKnowledgeDomain()
+                                navController.popBackStack()
+                            },
+                            onOpenDomain = viewModel::openKnowledgeDomain,
+                            onCloseDomain = viewModel::closeKnowledgeDomain,
+                            onSaveCustomWatchlist = viewModel::setPinnedServices,
                             onOpenApiFeedsInspector = { navController.navigate(FeedsApiRoute) }
                         )
                     }
@@ -417,6 +458,7 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
                         ServiceDetailScreen(
                             service = service,
                             isPinned = route.serviceId in preferences.pinnedServiceIds,
+                            baseUrl = preferences.customBaseUrl,
                             serviceProbeHistory = serviceProbes,
                             isProbing = dashboardState.activeProbingServiceId == route.serviceId,
                             probeStep = if (dashboardState.activeProbingServiceId == route.serviceId) dashboardState.activeProbeStep else null,

@@ -96,14 +96,28 @@ fun AdvisoriesScreen(
     onRefresh: () -> Unit,
     onBreachSearchChange: (String) -> Unit,
     onSelectBreachCategory: (String?) -> Unit,
+    onToggleCanadianOnlyBreaches: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
+    var legalSubTab by remember { mutableIntStateOf(0) }
+    var entitySearch by remember { mutableStateOf("") }
+    var impactedEntitiesOnly by remember { mutableStateOf(false) }
+    var litigationSearch by remember { mutableStateOf("") }
+    var showReportBreachDialog by remember { mutableStateOf(false) }
+
+    if (showReportBreachDialog) {
+        ReportBreachTipDialog(
+            strings = strings,
+            onDismiss = { showReportBreachDialog = false }
+        )
+    }
 
     val kevOrRansomCount = state.breaches.count { b ->
-        b.source.contains("KEV", ignoreCase = true) ||
-            b.category.contains("KEV", ignoreCase = true) ||
+        b.verification.contains("ransom", ignoreCase = true) ||
+            b.verification.contains("cve", ignoreCase = true) ||
+            b.source.contains("KEV", ignoreCase = true) ||
             b.category.contains("Ransom", ignoreCase = true) ||
             b.title.contains("Ransom", ignoreCase = true)
     }
@@ -113,6 +127,12 @@ fun AdvisoriesScreen(
         .entries
         .sortedByDescending { it.value }
         .take(5)
+
+    val openUrl: (String) -> Unit = { url ->
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -140,11 +160,28 @@ fun AdvisoriesScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = strings.intelligenceHeroTitle,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = strings.intelligenceHeroTitle,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FilledTonalButton(
+                                    onClick = { showReportBreachDialog = true },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.testTag("open_report_breach_button")
+                                ) {
+                                    Text(
+                                        text = if (strings.isFrench) "Signaler" else "Report Breach",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            }
                             Text(
                                 text = strings.intelligenceHeroSubtitle,
                                 style = MaterialTheme.typography.bodySmall,
@@ -178,6 +215,7 @@ fun AdvisoriesScreen(
                                             style = MonoSmallStyle,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.width(104.dp)
                                         )
                                         LinearProgressIndicator(
@@ -200,30 +238,25 @@ fun AdvisoriesScreen(
                 }
 
                 item(key = "advisories_tabs") {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        SegmentedButton(
-                            selected = selectedTab == 0,
-                            onClick = { selectedTab = 0 },
-                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                            modifier = Modifier.testTag("tab_incidents")
-                        ) {
-                            Text("${strings.activeIncidentsTab} (${state.incidents.size})", maxLines = 1)
-                        }
-                        SegmentedButton(
-                            selected = selectedTab == 1,
-                            onClick = { selectedTab = 1 },
-                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-                            modifier = Modifier.testTag("tab_vendors")
-                        ) {
-                            Text("${strings.vendorAdvisoriesTab} (${state.vendorAdvisories.size})", maxLines = 1)
-                        }
-                        SegmentedButton(
-                            selected = selectedTab == 2,
-                            onClick = { selectedTab = 2 },
-                            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-                            modifier = Modifier.testTag("tab_breaches")
-                        ) {
-                            Text("${strings.breachesAdvisoriesTab} (${state.breaches.size})", maxLines = 1)
+                    val entityLegalCount = (state.entitiesIndex?.entities?.size ?: 0) + (state.litigationFeed?.cases?.size ?: 0)
+                    val tabs = listOf(
+                        Triple(0, "${strings.activeIncidentsTab} (${state.incidents.size})", "tab_incidents"),
+                        Triple(1, "${strings.vendorAdvisoriesTab} (${state.vendorAdvisories.size})", "tab_vendors"),
+                        Triple(2, "${strings.breachesAdvisoriesTab} (${state.breaches.size})", "tab_breaches"),
+                        Triple(
+                            3,
+                            if (strings.isFrench) "Entités & Juridique ($entityLegalCount)" else "Entities & Legal ($entityLegalCount)",
+                            "tab_entities_legal"
+                        )
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(tabs, key = { it.first }) { (idx, label, tag) ->
+                            FilterChip(
+                                selected = selectedTab == idx,
+                                onClick = { selectedTab = idx },
+                                label = { Text(label, maxLines = 1) },
+                                modifier = Modifier.testTag(tag)
+                            )
                         }
                     }
                 }
@@ -253,11 +286,7 @@ fun AdvisoriesScreen(
                                 IncidentCard(
                                     incident = incident,
                                     strings = strings,
-                                    onOpenUrl = { url ->
-                                        runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                        }
-                                    }
+                                    onOpenUrl = openUrl
                                 )
                             }
                         }
@@ -276,17 +305,13 @@ fun AdvisoriesScreen(
                                 VendorAdvisoryCard(
                                     advisory = advisory,
                                     strings = strings,
-                                    onOpenUrl = { url ->
-                                        runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                        }
-                                    }
+                                    onOpenUrl = openUrl
                                 )
                             }
                         }
                     }
 
-                    else -> {
+                    2 -> {
                         item(key = "breach_filters") {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
@@ -308,13 +333,21 @@ fun AdvisoriesScreen(
                                 )
                                 val breachCats = listOf(
                                     null to strings.filterAll,
-                                    "Breach" to "Breach",
-                                    "Ransomware" to "Ransomware",
-                                    "CCCS" to "CCCS",
-                                    "OIPC" to "OIPC",
-                                    "KEV" to "CISA KEV"
+                                    "confirmed_breach" to (if (strings.isFrench) "Confirmée" else "Confirmed"),
+                                    "data_leak" to (if (strings.isFrench) "Fuite" else "Data Leak"),
+                                    "ransomware" to "Ransomware",
+                                    "cyber_advisory" to (if (strings.isFrench) "Avis CCCS" else "Advisory"),
+                                    "exploited_cve" to "CISA KEV"
                                 )
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    item(key = "breach_ca_only") {
+                                        FilterChip(
+                                            selected = state.canadianOnlyBreaches,
+                                            onClick = onToggleCanadianOnlyBreaches,
+                                            label = { Text(if (strings.isFrench) "Canada seulement" else "Canada Only") },
+                                            modifier = Modifier.testTag("breach_canadian_only_chip")
+                                        )
+                                    }
                                     items(breachCats) { (catKey, label) ->
                                         FilterChip(
                                             selected = state.selectedBreachCategory == catKey,
@@ -340,13 +373,57 @@ fun AdvisoriesScreen(
                                 BreachCard(
                                     breach = breach,
                                     strings = strings,
-                                    onOpenUrl = { url ->
-                                        runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                        }
-                                    }
+                                    onOpenUrl = openUrl
                                 )
                             }
+                        }
+                    }
+
+                    else -> {
+                        item(key = "entities_legal_subtoggle") {
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                SegmentedButton(
+                                    selected = legalSubTab == 0,
+                                    onClick = { legalSubTab = 0 },
+                                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                                    modifier = Modifier.testTag("subtab_entity_index")
+                                ) {
+                                    Text(
+                                        text = "${if (strings.isFrench) "Index Entités" else "Entity Index"} (${state.entitiesIndex?.entities?.size ?: 0})",
+                                        maxLines = 1
+                                    )
+                                }
+                                SegmentedButton(
+                                    selected = legalSubTab == 1,
+                                    onClick = { legalSubTab = 1 },
+                                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                                    modifier = Modifier.testTag("subtab_litigation_feed")
+                                ) {
+                                    Text(
+                                        text = "${if (strings.isFrench) "Juridique & Lois" else "Legal & Bills"} (${state.litigationFeed?.cases?.size ?: 0})",
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        if (legalSubTab == 0) {
+                            entityIndexItems(
+                                summary = state.entitiesIndex,
+                                searchQuery = entitySearch,
+                                impactedOnly = impactedEntitiesOnly,
+                                strings = strings,
+                                onSearchChange = { entitySearch = it },
+                                onToggleImpactedOnly = { impactedEntitiesOnly = !impactedEntitiesOnly },
+                                onOpenUrl = openUrl
+                            )
+                        } else {
+                            litigationFeedItems(
+                                feed = state.litigationFeed,
+                                searchQuery = litigationSearch,
+                                strings = strings,
+                                onSearchChange = { litigationSearch = it },
+                                onOpenUrl = openUrl
+                            )
                         }
                     }
                 }
@@ -438,7 +515,8 @@ private fun VendorAdvisoryCard(
                 Text(
                     text = listOf(advisory.regionNote, advisory.publishedAt).filter { it.isNotBlank() }.joinToString(" • "),
                     style = MonoSmallStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
                 )
                 advisory.url?.let { url ->
                     TextButton(onClick = { onOpenUrl(url) }) {
@@ -523,6 +601,46 @@ private fun IncidentCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (!incident.aiSummary.isNullOrBlank() || !incident.suspectedCause.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        val meta = listOfNotNull(
+                            incident.likelyLayer?.takeIf { it.isNotBlank() }?.let { "Layer: $it" },
+                            incident.confidenceLevel?.takeIf { it.isNotBlank() }?.let { "Confidence: $it" }
+                        ).joinToString(" • ")
+                        if (meta.isNotBlank()) {
+                            Text(
+                                text = meta,
+                                style = MonoSmallStyle,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        incident.aiSummary?.takeIf { it.isNotBlank() }?.let { summary ->
+                            Text(
+                                text = summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        incident.suspectedCause?.takeIf { it.isNotBlank() }?.let { cause ->
+                            Text(
+                                text = "${if (strings.isFrench) "Cause probable" else "Suspected cause"}: $cause",
+                                style = MonoSmallStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -531,7 +649,8 @@ private fun IncidentCard(
                 Text(
                     text = listOf(incident.stateLabel, incident.updatedAt).filter { it.isNotBlank() }.joinToString(" • "),
                     style = MonoSmallStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
                 )
                 incident.url?.let { url ->
                     TextButton(onClick = { onOpenUrl(url) }) {
@@ -566,14 +685,17 @@ private fun BreachCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = breach.source,
+                    text = listOfNotNull(
+                        breach.source.ifBlank { null },
+                        if (breach.isCanadian) "CA" else null
+                    ).joinToString(" • "),
                     style = MonoSmallStyle,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = breach.severity,
-                    style = MaterialTheme.typography.labelSmall,
+                    text = breach.verification.replace("_", " ").uppercase(),
+                    style = MonoSmallStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -582,10 +704,17 @@ private fun BreachCard(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            if (breach.organization.isNotBlank()) {
+            val orgMeta = listOfNotNull(
+                breach.organization.ifBlank { null },
+                breach.domain?.ifBlank { null },
+                breach.pwnCount?.takeIf { it > 0 }?.let { count ->
+                    "${String.format("%,d", count)} ${if (strings.isFrench) "comptes" else "records"}"
+                }
+            ).joinToString(" • ")
+            if (orgMeta.isNotBlank()) {
                 Text(
-                    text = breach.organization,
-                    style = MaterialTheme.typography.labelMedium,
+                    text = orgMeta,
+                    style = MonoSmallStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -596,6 +725,30 @@ private fun BreachCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (breach.dataClasses.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(breach.dataClasses.take(6)) { cls ->
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                        ) {
+                            Text(
+                                text = cls,
+                                style = MonoSmallStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            if (breach.corroboratedBy.isNotEmpty()) {
+                Text(
+                    text = "${if (strings.isFrench) "Corroboré par" else "Corroborated by"}: ${breach.corroboratedBy.joinToString(", ")}",
+                    style = MonoSmallStyle,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -604,7 +757,8 @@ private fun BreachCard(
                 Text(
                     text = breach.publishedAt.ifBlank { breach.category },
                     style = MonoSmallStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
                 )
                 breach.url?.let { url ->
                     TextButton(onClick = { onOpenUrl(url) }) {

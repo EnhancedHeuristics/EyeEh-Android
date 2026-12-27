@@ -37,6 +37,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -108,6 +111,7 @@ fun NetworkBgpScreen(
     strings: AppStrings,
     onRefresh: () -> Unit,
     onAsnSearchChange: (String) -> Unit,
+    onSelectAsnTier: (String?) -> Unit,
     onRunLocalCaDnssec: () -> Unit,
     onProbeAtlasHub: (label: String, host: String) -> Unit,
     modifier: Modifier = Modifier
@@ -118,6 +122,9 @@ fun NetworkBgpScreen(
         null
     }
     var selectedHubCode by remember { mutableStateOf("TORIX") }
+    var atlasMode by remember { mutableStateOf(0) } // 0 = Network & BGP, 1 = Physical Atlas
+    var physicalSubTab by remember { mutableStateOf(AtlasCategoryTab.FACILITIES) }
+    var physicalSearch by remember { mutableStateOf("") }
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -135,6 +142,27 @@ fun NetworkBgpScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                item(key = "atlas_mode_toggle") {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = atlasMode == 0,
+                            onClick = { atlasMode = 0 },
+                            shape = SegmentedButtonDefaults.itemShape(0, 2),
+                            modifier = Modifier.testTag("atlas_mode_network")
+                        ) {
+                            Text(if (strings.isFrench) "Réseau & BGP (CA)" else "Network & BGP", maxLines = 1)
+                        }
+                        SegmentedButton(
+                            selected = atlasMode == 1,
+                            onClick = { atlasMode = 1 },
+                            shape = SegmentedButtonDefaults.itemShape(1, 2),
+                            modifier = Modifier.testTag("atlas_mode_physical")
+                        ) {
+                            Text(if (strings.isFrench) "Atlas physique" else "Physical Atlas", maxLines = 1)
+                        }
+                    }
+                }
+
                 item(key = "atlas_interactive_map") {
                     CanadianAtlasMapCard(
                         ixps = state.networkHealth?.ixps.orEmpty(),
@@ -146,75 +174,27 @@ fun NetworkBgpScreen(
                     )
                 }
 
-                if (state.networkHealth?.isFromCache == true) {
-                    item(key = "network_cache_banner") {
-                        OfflineCacheBanner(
-                            fetchedAtMs = state.networkHealth.fetchedAtEpochMs,
-                            strings = strings
-                        )
-                    }
-                }
-
-                // Local .ca DNSSEC diagnostic card
-                item(key = "local_dnssec_card") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.VerifiedUser,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = strings.localCaDnssecResults,
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                            }
-
-                            Button(
-                                onClick = onRunLocalCaDnssec,
-                                enabled = !state.isRunningLocalDnssec,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("run_local_ca_dnssec_button")
-                            ) {
-                                if (state.isRunningLocalDnssec) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(strings.probingNow)
-                                } else {
-                                    Icon(Icons.Outlined.Dns, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(strings.runCaDnssecCheck)
-                                }
-                            }
-
-                            if (state.localCaDnssecChecks.isNotEmpty()) {
-                                state.localCaDnssecChecks.forEachIndexed { idx, check ->
-                                    if (idx > 0) HorizontalDivider()
-                                    LocalDnssecCheckRow(check = check)
-                                }
-                            }
+                if (atlasMode == 1) {
+                    physicalAtlasItems(
+                        atlas = state.atlasDataset,
+                        selectedTab = physicalSubTab,
+                        searchQuery = physicalSearch,
+                        strings = strings,
+                        onSelectTab = { physicalSubTab = it },
+                        onSearchChange = { physicalSearch = it }
+                    )
+                } else {
+                    if (state.networkHealth?.isFromCache == true) {
+                        item(key = "network_cache_banner") {
+                            OfflineCacheBanner(
+                                fetchedAtMs = state.networkHealth.fetchedAtEpochMs,
+                                strings = strings
+                            )
                         }
                     }
-                }
 
-                state.networkHealth?.let { net ->
-                    item(key = "backend_dnssec") {
+                    // Local .ca DNSSEC diagnostic card
+                    item(key = "local_dnssec_card") {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -222,38 +202,57 @@ fun NetworkBgpScreen(
                         ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.VerifiedUser,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
                                     Text(
-                                        text = strings.caDnssecBackendTitle,
+                                        text = strings.localCaDnssecResults,
                                         style = MaterialTheme.typography.titleMedium
                                     )
-                                    StatusBadgePill(status = net.caDnssec.status, strings = strings)
                                 }
-                                Text(
-                                    text = buildString {
-                                        append("AD=${net.caDnssec.adValidated ?: "—"} • RRSIG=${net.caDnssec.rrsigValid ?: "—"}")
-                                        if (net.caDnssec.notes.isNotBlank()) append(" • ${net.caDnssec.notes}")
-                                    },
-                                    style = MonoSmallStyle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "${strings.updatedLabel}: ${formatRelativeTime(net.fetchedAtEpochMs, strings.isFrench)}",
-                                    style = MonoSmallStyle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+
+                                Button(
+                                    onClick = onRunLocalCaDnssec,
+                                    enabled = !state.isRunningLocalDnssec,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("run_local_ca_dnssec_button")
+                                ) {
+                                    if (state.isRunningLocalDnssec) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(strings.probingNow)
+                                    } else {
+                                        Icon(Icons.Outlined.Dns, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(strings.runCaDnssecCheck)
+                                    }
+                                }
+
+                                if (state.localCaDnssecChecks.isNotEmpty()) {
+                                    state.localCaDnssecChecks.forEachIndexed { idx, check ->
+                                        if (idx > 0) HorizontalDivider()
+                                        LocalDnssecCheckRow(check = check)
+                                    }
+                                }
                             }
                         }
                     }
 
-                    if (net.ripeAtlas.onlineProbesCa != null || net.ripeAtlas.totalProbesCa != null || net.ripeAtlas.notes.isNotBlank()) {
-                        item(key = "ripe_atlas_card") {
+                    state.networkHealth?.let { net ->
+                        item(key = "backend_dnssec") {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -261,7 +260,7 @@ fun NetworkBgpScreen(
                             ) {
                                 Column(
                                     modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -269,128 +268,255 @@ fun NetworkBgpScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = strings.ripeAtlasTitle,
+                                            text = strings.caDnssecBackendTitle,
                                             style = MaterialTheme.typography.titleMedium
                                         )
-                                        StatusBadgePill(status = net.ripeAtlas.status, strings = strings)
+                                        StatusBadgePill(status = net.caDnssec.status, strings = strings)
                                     }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(strings.onlineProbesLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(
-                                                text = buildString {
-                                                    append(net.ripeAtlas.onlineProbesCa?.toString() ?: "—")
-                                                    net.ripeAtlas.totalProbesCa?.let { append(" / $it") }
-                                                },
-                                                style = MonoMetricStyle,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(strings.connectedAsnsLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(
-                                                text = net.ripeAtlas.connectedAsns?.toString() ?: net.asns.size.toString(),
-                                                style = MonoMetricStyle,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(strings.medianRttLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(
-                                                text = net.ripeAtlas.medianRttMs?.let { String.format("%.1f ms", it) } ?: "—",
-                                                style = MonoMetricStyle,
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                    Text(
+                                        text = buildString {
+                                            append("AD=${net.caDnssec.adValidated ?: "—"} • RRSIG=${net.caDnssec.rrsigValid ?: "—"}")
+                                            if (net.caDnssec.notes.isNotBlank()) append(" • ${net.caDnssec.notes}")
+                                        },
+                                        style = MonoSmallStyle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (net.dnsResolvers.isNotEmpty()) {
+                                        HorizontalDivider()
+                                        net.dnsResolvers.forEach { res ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(res.label, style = MaterialTheme.typography.labelLarge)
+                                                    Text(
+                                                        text = buildString {
+                                                            append(res.provider)
+                                                            res.latencyMs?.let { append(" • ${it}ms") }
+                                                            res.dnssecAd?.let { append(if (it) " • AD=1" else " • AD=0") }
+                                                        },
+                                                        style = MonoSmallStyle,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                StatusBadgePill(status = res.status, strings = strings)
+                                            }
                                         }
                                     }
-                                    if (net.ripeAtlas.notes.isNotBlank()) {
+                                    if (net.vendorDns.isNotEmpty()) {
+                                        HorizontalDivider()
+                                        val okDns = net.vendorDns.count { it.status == ServiceStatus.OPERATIONAL }
+                                        val signed = net.vendorDns.count { it.dnssecAd == true }
                                         Text(
-                                            text = net.ripeAtlas.notes,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            text = "Vendor DoH DNS: $okDns/${net.vendorDns.size} healthy • $signed DNSSEC-signed",
+                                            style = MonoSmallStyle,
+                                            color = MaterialTheme.colorScheme.primary
                                         )
+                                    }
+                                    Text(
+                                        text = "${strings.updatedLabel}: ${formatRelativeTime(net.fetchedAtEpochMs, strings.isFrench)}",
+                                        style = MonoSmallStyle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        if (net.ripeAtlas.onlineProbesCa != null || net.countryStats != null) {
+                            item(key = "ripe_atlas_card") {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = strings.ripeAtlasTitle,
+                                                style = MaterialTheme.typography.titleMedium
+                                            )
+                                            StatusBadgePill(status = net.ripeAtlas.status, strings = strings)
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(strings.onlineProbesLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(
+                                                    text = buildString {
+                                                        append(net.ripeAtlas.onlineProbesCa?.toString() ?: "—")
+                                                        net.ripeAtlas.totalProbesCa?.let { append(" / $it") }
+                                                    },
+                                                    style = MonoMetricStyle,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("Anchors", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(
+                                                    text = net.ripeAtlas.anchorsConnected?.toString() ?: "—",
+                                                    style = MonoMetricStyle,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("CA ASNs (RIS)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(
+                                                    text = net.countryStats?.asnsRis?.toString() ?: net.asns.size.toString(),
+                                                    style = MonoMetricStyle,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                        net.countryStats?.let { cs ->
+                                            Text(
+                                                text = "Canada BGP: ${cs.v4PrefixesRis ?: "—"} IPv4 prefixes • ${cs.v6PrefixesRis ?: "—"} IPv6 prefixes",
+                                                style = MonoSmallStyle,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    if (net.ixps.isNotEmpty()) {
-                        item(key = "ixp_header") {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(Icons.Outlined.Hub, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Text(
-                                    text = "${strings.canadianIxpsTitle} (${net.ixps.size})",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
+                        if (net.events.isNotEmpty()) {
+                            item(key = "net_events_card") {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = if (strings.isFrench) "Événements réseau récents (${net.events.size})" else "Recent Network Events (${net.events.size})",
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        net.events.take(5).forEachIndexed { idx, ev ->
+                                            if (idx > 0) HorizontalDivider()
+                                            Text(
+                                                text = "${ev.entityName} (${ev.source.uppercase()}) • ${ev.title}",
+                                                style = MaterialTheme.typography.labelLarge
+                                            )
+                                            if (ev.summary.isNotBlank()) {
+                                                Text(
+                                                    text = ev.summary,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
-                        items(net.ixps, key = { "ixp_${it.id}" }) { ixp ->
-                            IxpHealthCard(ixp = ixp, strings = strings)
-                        }
-                    }
 
-                    if (net.asns.isNotEmpty()) {
-                        item(key = "asn_header") {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (net.ixps.isNotEmpty()) {
+                            item(key = "ixp_header") {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Outlined.Router, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Outlined.Hub, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     Text(
-                                        text = "${strings.canadianAsnsTitle} (${net.asns.size})",
+                                        text = "${strings.canadianIxpsTitle} (${net.ixps.size})",
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                 }
-                                OutlinedTextField(
-                                    value = state.asnSearchQuery,
-                                    onValueChange = onAsnSearchChange,
-                                    placeholder = { Text("ASN / ISP (e.g. AS812, Rogers, Bell)") },
-                                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                                    singleLine = true,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("asn_search_input")
-                                )
+                            }
+                            items(net.ixps, key = { "ixp_${it.id}" }) { ixp ->
+                                IxpHealthCard(ixp = ixp, strings = strings)
                             }
                         }
 
-                        val filteredAsns = net.asns.filter { asn ->
-                            val q = state.asnSearchQuery.trim()
-                            q.isEmpty() ||
-                                asn.asn.contains(q, ignoreCase = true) ||
-                                asn.name.contains(q, ignoreCase = true)
-                        }
-                        items(filteredAsns, key = { "asn_${it.asn}_${it.name}" }) { asn ->
-                            AsnHealthCard(asn = asn, strings = strings)
-                        }
-                    }
-                } ?: run {
-                    if (state.isLoading) {
-                        item(key = "net_loading") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(32.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator()
+                        if (net.asns.isNotEmpty()) {
+                            item(key = "asn_header") {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.Router, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        Text(
+                                            text = "${strings.canadianAsnsTitle} (${net.asns.size})",
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                    }
+                                    OutlinedTextField(
+                                        value = state.asnSearchQuery,
+                                        onValueChange = onAsnSearchChange,
+                                        placeholder = { Text("ASN / ISP / Province (e.g. AS812, Rogers, ON)") },
+                                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("asn_search_input")
+                                    )
+                                    val tiers = listOf(
+                                        null to strings.filterAll,
+                                        "national" to "National",
+                                        "regional" to "Regional",
+                                        "independent" to "Independent",
+                                        "satellite_infra" to "Satellite / Infra"
+                                    )
+                                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(tiers) { (tierKey, label) ->
+                                            androidx.compose.material3.FilterChip(
+                                                selected = state.selectedAsnTier == tierKey,
+                                                onClick = { onSelectAsnTier(tierKey) },
+                                                label = { Text(label) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            val filteredAsns = net.asns.filter { asn ->
+                                val q = state.asnSearchQuery.trim()
+                                val matchesQ = q.isEmpty() ||
+                                    asn.asn.contains(q, ignoreCase = true) ||
+                                    asn.name.contains(q, ignoreCase = true) ||
+                                    asn.region.contains(q, ignoreCase = true) ||
+                                    asn.provinces.any { it.equals(q, ignoreCase = true) }
+                                val matchesTier = state.selectedAsnTier == null ||
+                                    asn.tier.equals(state.selectedAsnTier, ignoreCase = true)
+                                matchesQ && matchesTier
+                            }
+                            items(filteredAsns, key = { "asn_${it.asn}_${it.name}" }) { asn ->
+                                AsnHealthCard(asn = asn, strings = strings)
                             }
                         }
-                    } else if (!state.errorMessage.isNullOrBlank()) {
-                        item(key = "net_error") {
-                            Text(
-                                text = state.errorMessage,
-                                style = MonoSmallStyle,
-                                color = MaterialTheme.colorScheme.error
-                            )
+                    } ?: run {
+                        if (state.isLoading) {
+                            item(key = "net_loading") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(32.dp),
+                                    contentAlignment = Alignment.Center
+                                ) { CircularProgressIndicator() }
+                            }
+                        } else if (!state.errorMessage.isNullOrBlank()) {
+                            item(key = "net_error") {
+                                Text(
+                                    text = state.errorMessage,
+                                    style = MonoSmallStyle,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
                         }
                     }
                 }

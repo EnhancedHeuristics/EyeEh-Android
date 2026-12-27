@@ -1,5 +1,6 @@
 package com.example.data.remote
 
+import com.example.data.model.UserPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -17,7 +18,7 @@ data class RawFetchResult(
 class EyeEhApiClient(
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(18, TimeUnit.SECONDS)
         .writeTimeout(12, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
@@ -27,34 +28,56 @@ class EyeEhApiClient(
         path: String,
         cachedEtag: String? = null
     ): Result<RawFetchResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val cleanBase = baseUrl.trimEnd('/')
-            val cleanPath = if (path.startsWith("/")) path else "/$path"
-            val requestBuilder = Request.Builder()
-                .url("$cleanBase$cleanPath")
-                .header("Accept", "application/json")
-                .header("User-Agent", "EyeEh-Android/1.0 (+https://eyeeh.ca)")
+        val cleanBase = baseUrl.trimEnd('/')
+        val cleanPath = if (path.startsWith("/")) path else "/$path"
+        fetchAbsoluteUrl("$cleanBase$cleanPath", cachedEtag)
+    }
 
-            if (!cachedEtag.isNullOrBlank()) {
-                requestBuilder.header("If-None-Match", cachedEtag)
-            }
+    /**
+     * Fetches a static Pages JSON asset from `https://eyeeh.ca/assets/data/...`, automatically
+     * falling back to the official public GitHub repository mirror if Cloudflare WAF or network
+     * edge rules reject mobile client requests.
+     */
+    suspend fun fetchPagesAsset(
+        assetPath: String,
+        cachedEtag: String? = null
+    ): Result<RawFetchResult> = withContext(Dispatchers.IO) {
+        val cleanPath = if (assetPath.startsWith("/")) assetPath else "/$assetPath"
+        val primary = fetchAbsoluteUrl("${UserPreferences.WEB_BASE_URL}$cleanPath", cachedEtag)
+        if (primary.isSuccess) {
+            return@withContext primary
+        }
+        fetchAbsoluteUrl("${UserPreferences.GITHUB_STATIC_FALLBACK_BASE}$cleanPath", cachedEtag)
+    }
 
-            httpClient.newCall(requestBuilder.build()).execute().use { response ->
-                when {
-                    response.code == 304 -> RawFetchResult(
-                        body = null,
-                        etag = cachedEtag,
-                        notModified = true,
-                        httpCode = 304
-                    )
-                    response.isSuccessful -> RawFetchResult(
-                        body = response.body?.string() ?: "",
-                        etag = response.header("ETag"),
-                        notModified = false,
-                        httpCode = response.code
-                    )
-                    else -> throw IOException("HTTP ${response.code} for $cleanPath")
-                }
+    private fun fetchAbsoluteUrl(
+        fullUrl: String,
+        cachedEtag: String?
+    ): Result<RawFetchResult> = runCatching {
+        val requestBuilder = Request.Builder()
+            .url(fullUrl)
+            .header("Accept", "application/json, application/xml, text/plain, */*")
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) EyeEh-Android/2.0 (+https://eyeeh.ca)")
+
+        if (!cachedEtag.isNullOrBlank()) {
+            requestBuilder.header("If-None-Match", cachedEtag)
+        }
+
+        httpClient.newCall(requestBuilder.build()).execute().use { response ->
+            when {
+                response.code == 304 -> RawFetchResult(
+                    body = null,
+                    etag = cachedEtag,
+                    notModified = true,
+                    httpCode = 304
+                )
+                response.isSuccessful -> RawFetchResult(
+                    body = response.body?.string() ?: "",
+                    etag = response.header("ETag"),
+                    notModified = false,
+                    httpCode = response.code
+                )
+                else -> throw IOException("HTTP ${response.code} for $fullUrl")
             }
         }
     }
@@ -67,5 +90,17 @@ class EyeEhApiClient(
         const val PATH_NETWORK_CA = "/v1/network-ca.json"
         const val PATH_HISTORY_24H = "/v1/history-24h.json"
         const val PATH_HISTORY_90D = "/v1/history-90d.json"
+
+        // Static Cloudflare Pages datasets
+        const val ASSET_SECTORS = "/assets/data/sectors.json"
+        const val ASSET_REGIONS_CA = "/assets/data/regions-ca.json"
+        const val ASSET_ATLAS = "/assets/data/atlas.json"
+        const val ASSET_ENTITIES = "/assets/data/entities-index.json"
+        const val ASSET_LITIGATION = "/assets/data/litigation-feed.json"
+        const val ASSET_KNOWLEDGEBASE = "/assets/data/knowledgebase.json"
+        const val ASSET_CATALOG_FALLBACK = "/assets/data/catalog-fallback.json"
+
+        fun knowledgeDomainAsset(slug: String): String = "/assets/data/kb-$slug.json"
+        fun statusBadgeUrl(baseUrl: String, slug: String): String = "${baseUrl.trimEnd('/')}/badges/$slug.svg"
     }
 }
