@@ -1,0 +1,648 @@
+package com.example.ui.screens
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.data.model.AppLanguage
+import com.example.data.model.AppThemeMode
+import com.example.data.model.BreachAdvisoryItem
+import com.example.data.model.IncidentItem
+import com.example.data.model.UserPreferences
+import com.example.i18n.AppStrings
+import com.example.ui.components.StatusBadgePill
+import com.example.ui.theme.MonoSmallStyle
+import com.example.ui.viewmodel.AdvisoriesUiState
+import com.example.worker.OutageNotificationHelper
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AdvisoriesScreen(
+    state: AdvisoriesUiState,
+    strings: AppStrings,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var selectedTab by remember { mutableIntStateOf(0) }
+
+    PullToRefreshBox(
+        isRefreshing = state.isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier.fillMaxSize()
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 840.dp),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item(key = "advisories_tabs") {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            modifier = Modifier.testTag("tab_incidents")
+                        ) {
+                            Text("${strings.activeIncidentsTab} (${state.incidents.size})")
+                        }
+                        SegmentedButton(
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            modifier = Modifier.testTag("tab_breaches")
+                        ) {
+                            Text("${strings.breachesAdvisoriesTab} (${state.breaches.size})")
+                        }
+                    }
+                }
+
+                if (state.isLoading && state.incidents.isEmpty() && state.breaches.isEmpty()) {
+                    item(key = "adv_loading") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(36.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                } else if (selectedTab == 0) {
+                    if (state.incidents.isEmpty()) {
+                        item(key = "no_incidents") {
+                            AdvisoryEmptyCard(
+                                icon = Icons.Outlined.WarningAmber,
+                                message = strings.noActiveIncidents
+                            )
+                        }
+                    } else {
+                        items(state.incidents, key = { it.id }) { incident ->
+                            IncidentCard(
+                                incident = incident,
+                                strings = strings,
+                                onOpenUrl = { url ->
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    }
+                                }
+                            )
+                        }
+                    }
+                } else {
+                    if (state.breaches.isEmpty()) {
+                        item(key = "no_breaches") {
+                            AdvisoryEmptyCard(
+                                icon = Icons.Outlined.Security,
+                                message = strings.noBreachesFound
+                            )
+                        }
+                    } else {
+                        items(state.breaches, key = { it.id }) { breach ->
+                            BreachCard(
+                                breach = breach,
+                                strings = strings,
+                                onOpenUrl = { url ->
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+
+                item(key = "bottom_pad") { Spacer(Modifier.height(16.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdvisoryEmptyCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    message: String
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(34.dp)
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun IncidentCard(
+    incident: IncidentItem,
+    strings: AppStrings,
+    onOpenUrl: (String) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = incident.serviceName,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                StatusBadgePill(status = incident.severity, strings = strings)
+            }
+            Text(
+                text = incident.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (incident.summary.isNotBlank()) {
+                Text(
+                    text = incident.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = listOf(incident.stateLabel, incident.updatedAt).filter { it.isNotBlank() }.joinToString(" • "),
+                    style = MonoSmallStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                incident.url?.let { url ->
+                    TextButton(onClick = { onOpenUrl(url) }) {
+                        Text(strings.openSourceLink)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BreachCard(
+    breach: BreachAdvisoryItem,
+    strings: AppStrings,
+    onOpenUrl: (String) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = breach.source,
+                    style = MonoSmallStyle,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = breach.severity,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = breach.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (breach.organization.isNotBlank()) {
+                Text(
+                    text = breach.organization,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (breach.summary.isNotBlank()) {
+                Text(
+                    text = breach.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = breach.publishedAt.ifBlank { breach.category },
+                    style = MonoSmallStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                breach.url?.let { url ->
+                    TextButton(onClick = { onOpenUrl(url) }) {
+                        Text(strings.openSourceLink)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    preferences: UserPreferences,
+    strings: AppStrings,
+    onBack: () -> Unit,
+    onSetLanguage: (AppLanguage) -> Unit,
+    onSetThemeMode: (AppThemeMode) -> Unit,
+    onSetAlertsEnabled: (Boolean) -> Unit,
+    onSetPollInterval: (Long) -> Unit,
+    onSetNotifyDegraded: (Boolean) -> Unit,
+    onSaveBaseUrl: (String) -> Unit,
+    onClearCache: () -> Unit,
+    onClearProbeHistory: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var urlDraft by remember(preferences.customBaseUrl) { mutableStateOf(preferences.customBaseUrl) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onSetAlertsEnabled(true)
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    if (strings.isFrench) {
+                        "Autorisation de notification refusée."
+                    } else {
+                        "Notification permission was denied."
+                    }
+                )
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(strings.settingsTitle) },
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("settings_back_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                }
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        modifier = modifier
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 840.dp),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item(key = "lang_card") {
+                    SettingsSectionCard(title = strings.languageSection) {
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            SegmentedButton(
+                                selected = preferences.language == AppLanguage.EN,
+                                onClick = { onSetLanguage(AppLanguage.EN) },
+                                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                                modifier = Modifier.testTag("lang_en_button")
+                            ) { Text("English (CA)") }
+                            SegmentedButton(
+                                selected = preferences.language == AppLanguage.FR,
+                                onClick = { onSetLanguage(AppLanguage.FR) },
+                                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                                modifier = Modifier.testTag("lang_fr_button")
+                            ) { Text("Français (CA)") }
+                        }
+                    }
+                }
+
+                item(key = "theme_card") {
+                    SettingsSectionCard(title = strings.appearanceSection) {
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            val modes = listOf(
+                                AppThemeMode.SYSTEM to strings.themeSystem,
+                                AppThemeMode.LIGHT to strings.themeLight,
+                                AppThemeMode.DARK to strings.themeDark
+                            )
+                            modes.forEachIndexed { idx, (mode, label) ->
+                                SegmentedButton(
+                                    selected = preferences.themeMode == mode,
+                                    onClick = { onSetThemeMode(mode) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = modes.size),
+                                    modifier = Modifier.testTag("theme_${mode.code}_button")
+                                ) { Text(label) }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "alerts_card") {
+                    SettingsSectionCard(title = strings.alertsSection) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.NotificationsActive,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = strings.enableOutageAlerts,
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = strings.enableOutageAlertsDesc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = preferences.alertsEnabled,
+                                onCheckedChange = { wantEnable ->
+                                    if (!wantEnable) {
+                                        onSetAlertsEnabled(false)
+                                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        !OutageNotificationHelper.hasNotificationPermission(context)
+                                    ) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        onSetAlertsEnabled(true)
+                                    }
+                                },
+                                modifier = Modifier.testTag("alerts_enabled_switch")
+                            )
+                        }
+
+                        if (preferences.alertsEnabled) {
+                            HorizontalDivider()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = strings.includeDegradedAlerts,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = preferences.notifyOnDegraded,
+                                    onCheckedChange = onSetNotifyDegraded,
+                                    modifier = Modifier.testTag("alerts_degraded_switch")
+                                )
+                            }
+
+                            Text(
+                                text = strings.checkIntervalLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            val intervals = listOf(15L to "15m", 30L to "30m", 60L to "1h", 360L to "6h")
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(intervals) { (mins, label) ->
+                                    FilterChip(
+                                        selected = preferences.pollIntervalMinutes == mins,
+                                        onClick = { onSetPollInterval(mins) },
+                                        label = { Text(label) },
+                                        modifier = Modifier.testTag("interval_${mins}m_chip")
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "endpoint_card") {
+                    SettingsSectionCard(title = strings.backendEndpointSection) {
+                        OutlinedTextField(
+                            value = urlDraft,
+                            onValueChange = { urlDraft = it },
+                            label = { Text(strings.baseUrlLabel) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("base_url_input")
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = {
+                                    onSaveBaseUrl(urlDraft)
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            if (strings.isFrench) "Point de terminaison mis à jour." else "Endpoint updated."
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.testTag("save_base_url_button")
+                            ) { Text(strings.saveUrl) }
+                            OutlinedButton(
+                                onClick = {
+                                    urlDraft = UserPreferences.DEFAULT_BASE_URL
+                                    onSaveBaseUrl(UserPreferences.DEFAULT_BASE_URL)
+                                },
+                                modifier = Modifier.testTag("reset_base_url_button")
+                            ) { Text(strings.resetDefaultUrl) }
+                        }
+                    }
+                }
+
+                item(key = "storage_card") {
+                    SettingsSectionCard(title = strings.storageSection) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    onClearCache()
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            if (strings.isFrench) "Cache hors ligne vidé." else "Offline cache cleared."
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("clear_cache_button")
+                            ) { Text(strings.clearOfflineCache) }
+
+                            OutlinedButton(
+                                onClick = {
+                                    onClearProbeHistory()
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            if (strings.isFrench) "Historique des sondes effacé." else "Probe history cleared."
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_clear_probes_button")
+                            ) { Text(strings.clearProbeLogs) }
+                        }
+                        Text(
+                            text = strings.aboutEyeEhNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            content()
+        }
+    }
+}

@@ -1,0 +1,65 @@
+package com.example.data.prefs
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.AppLanguage
+import com.example.data.model.AppThemeMode
+import com.example.data.model.UserPreferences
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.eyeEhDataStore: DataStore<Preferences> by preferencesDataStore(name = "eyeeh_prefs")
+
+class PreferencesRepository(private val context: Context) {
+    private val keyLanguage = stringPreferencesKey("language")
+    private val keyTheme = stringPreferencesKey("theme_mode")
+    private val keyAlertsEnabled = booleanPreferencesKey("alerts_enabled")
+    private val keyPollInterval = longPreferencesKey("poll_interval_minutes")
+    private val keyNotifyDegraded = booleanPreferencesKey("notify_degraded")
+    private val keyBaseUrl = stringPreferencesKey("custom_base_url")
+
+    val preferencesFlow: Flow<UserPreferences> = context.eyeEhDataStore.data.map { prefs ->
+        UserPreferences(
+            language = AppLanguage.fromCode(prefs[keyLanguage]),
+            themeMode = AppThemeMode.fromCode(prefs[keyTheme]),
+            alertsEnabled = prefs[keyAlertsEnabled] ?: false,
+            pollIntervalMinutes = prefs[keyPollInterval] ?: 30L,
+            notifyOnDegraded = prefs[keyNotifyDegraded] ?: true,
+            customBaseUrl = prefs[keyBaseUrl]?.takeIf { it.isNotBlank() } ?: UserPreferences.DEFAULT_BASE_URL
+        )
+    }
+
+    suspend fun getSnapshot(): UserPreferences = preferencesFlow.first()
+
+    suspend fun setLanguage(language: AppLanguage) {
+        context.eyeEhDataStore.edit { it[keyLanguage] = language.code }
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        context.eyeEhDataStore.edit { it[keyTheme] = mode.code }
+    }
+
+    suspend fun setAlertsEnabled(enabled: Boolean) {
+        context.eyeEhDataStore.edit { it[keyAlertsEnabled] = enabled }
+    }
+
+    suspend fun setPollIntervalMinutes(minutes: Long) {
+        context.eyeEhDataStore.edit { it[keyPollInterval] = minutes }
+    }
+
+    suspend fun setNotifyOnDegraded(notify: Boolean) {
+        context.eyeEhDataStore.edit { it[keyNotifyDegraded] = notify }
+    }
+
+    suspend fun setCustomBaseUrl(url: String) {
+        val clean = url.trim().ifBlank { UserPreferences.DEFAULT_BASE_URL }
+        context.eyeEhDataStore.edit { it[keyBaseUrl] = clean }
+    }
+}

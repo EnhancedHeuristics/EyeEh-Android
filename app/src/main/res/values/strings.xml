@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">EyeEh</string>
+    <string name="notification_channel_outages_name">Service Outage Alerts</string>
+    <string name="notification_channel_outages_desc">Notifications when monitored Canadian services degrade, experience outages, or recover.</string>
+</resources>
