@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,6 +54,7 @@ import com.example.ui.theme.StatusPalette
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 @Composable
 fun statusColor(status: ServiceStatus): Color {
@@ -194,27 +197,47 @@ fun OfflineCacheBanner(
 fun UptimeTicksSparkbar(
     ticks: List<TickEntry>,
     fallbackStatus: ServiceStatus,
+    maxBars: Int = 24,
+    selectedIndex: Int? = null,
+    onTickSelected: ((Int, TickEntry) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalStatusPalette.current
     val resolvedTicks = if (ticks.isNotEmpty()) {
-        ticks.takeLast(24)
+        ticks.takeLast(maxBars)
     } else {
-        List(24) { TickEntry(timestamp = "$it", status = fallbackStatus) }
+        List(maxBars.coerceAtMost(30)) { TickEntry(timestamp = "$it", status = fallbackStatus) }
     }
+    val selectionColor = MaterialTheme.colorScheme.onSurface
 
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(18.dp)
+            .height(if (onTickSelected != null) 28.dp else 18.dp)
+            .then(
+                if (onTickSelected != null) {
+                    Modifier.pointerInput(resolvedTicks) {
+                        detectTapGestures { offset ->
+                            val count = resolvedTicks.size.coerceAtLeast(1)
+                            val idx = ((offset.x / size.width.coerceAtLeast(1)) * count)
+                                .toInt()
+                                .coerceIn(0, count - 1)
+                            onTickSelected(idx, resolvedTicks[idx])
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            )
     ) {
         val count = resolvedTicks.size.coerceAtLeast(1)
-        val gap = 3.dp.toPx()
+        val gap = if (count > 40) 1.dp.toPx() else 3.dp.toPx()
         val totalGap = gap * (count - 1)
-        val barWidth = ((size.width - totalGap) / count).coerceAtLeast(2f)
-        val corner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+        val barWidth = ((size.width - totalGap) / count).coerceAtLeast(1.5f)
+        val corner = CornerRadius(if (count > 40) 1.dp.toPx() else 3.dp.toPx())
 
         resolvedTicks.forEachIndexed { idx, entry ->
+            val isSelected = selectedIndex == idx
             val color = palette.colorFor(entry.status)
             val left = idx * (barWidth + gap)
             val barHeight = when (entry.status) {
@@ -225,7 +248,7 @@ fun UptimeTicksSparkbar(
                 else -> size.height * 0.65f
             }
             drawRoundRect(
-                color = color,
+                color = if (isSelected) selectionColor else color,
                 topLeft = Offset(left, size.height - barHeight),
                 size = Size(barWidth, barHeight),
                 cornerRadius = corner
@@ -447,7 +470,10 @@ fun formatRelativeTime(epochMs: Long, isFrench: Boolean): String {
     }
 }
 
-fun formatShortTimestamp(epochMs: Long): String {
+fun formatClockTimestamp(epochMs: Long, useUtc: Boolean): String {
     if (epochMs <= 0L) return "—"
-    return SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(epochMs))
+    val fmt = SimpleDateFormat(if (useUtc) "HH:mm:ss 'UTC'" else "HH:mm:ss", Locale.US).apply {
+        if (useUtc) timeZone = TimeZone.getTimeZone("UTC")
+    }
+    return fmt.format(Date(epochMs))
 }

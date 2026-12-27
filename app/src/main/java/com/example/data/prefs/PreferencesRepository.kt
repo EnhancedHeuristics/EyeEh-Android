@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppThemeMode
@@ -20,18 +21,24 @@ private val Context.eyeEhDataStore: DataStore<Preferences> by preferencesDataSto
 class PreferencesRepository(private val context: Context) {
     private val keyLanguage = stringPreferencesKey("language")
     private val keyTheme = stringPreferencesKey("theme_mode")
+    private val keyUseUtc = booleanPreferencesKey("use_utc_time")
     private val keyAlertsEnabled = booleanPreferencesKey("alerts_enabled")
     private val keyPollInterval = longPreferencesKey("poll_interval_minutes")
     private val keyNotifyDegraded = booleanPreferencesKey("notify_degraded")
+    private val keyAlertsWatchlistOnly = booleanPreferencesKey("alerts_watchlist_only")
+    private val keyPinnedServices = stringSetPreferencesKey("pinned_service_ids")
     private val keyBaseUrl = stringPreferencesKey("custom_base_url")
 
     val preferencesFlow: Flow<UserPreferences> = context.eyeEhDataStore.data.map { prefs ->
         UserPreferences(
             language = AppLanguage.fromCode(prefs[keyLanguage]),
             themeMode = AppThemeMode.fromCode(prefs[keyTheme]),
+            useUtcTime = prefs[keyUseUtc] ?: true,
             alertsEnabled = prefs[keyAlertsEnabled] ?: false,
             pollIntervalMinutes = prefs[keyPollInterval] ?: 30L,
             notifyOnDegraded = prefs[keyNotifyDegraded] ?: true,
+            alertsWatchlistOnly = prefs[keyAlertsWatchlistOnly] ?: false,
+            pinnedServiceIds = prefs[keyPinnedServices] ?: emptySet(),
             customBaseUrl = prefs[keyBaseUrl]?.takeIf { it.isNotBlank() } ?: UserPreferences.DEFAULT_BASE_URL
         )
     }
@@ -46,6 +53,10 @@ class PreferencesRepository(private val context: Context) {
         context.eyeEhDataStore.edit { it[keyTheme] = mode.code }
     }
 
+    suspend fun setUseUtcTime(useUtc: Boolean) {
+        context.eyeEhDataStore.edit { it[keyUseUtc] = useUtc }
+    }
+
     suspend fun setAlertsEnabled(enabled: Boolean) {
         context.eyeEhDataStore.edit { it[keyAlertsEnabled] = enabled }
     }
@@ -56,6 +67,28 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setNotifyOnDegraded(notify: Boolean) {
         context.eyeEhDataStore.edit { it[keyNotifyDegraded] = notify }
+    }
+
+    suspend fun setAlertsWatchlistOnly(watchlistOnly: Boolean) {
+        context.eyeEhDataStore.edit { it[keyAlertsWatchlistOnly] = watchlistOnly }
+    }
+
+    suspend fun togglePinnedService(serviceId: String) {
+        context.eyeEhDataStore.edit { prefs ->
+            val current = prefs[keyPinnedServices]?.toMutableSet() ?: mutableSetOf()
+            if (!current.add(serviceId)) {
+                current.remove(serviceId)
+            }
+            prefs[keyPinnedServices] = current
+        }
+    }
+
+    suspend fun setPinnedServices(serviceIds: Set<String>) {
+        context.eyeEhDataStore.edit { it[keyPinnedServices] = serviceIds }
+    }
+
+    suspend fun clearPinnedServices() {
+        context.eyeEhDataStore.edit { it[keyPinnedServices] = emptySet() }
     }
 
     suspend fun setCustomBaseUrl(url: String) {

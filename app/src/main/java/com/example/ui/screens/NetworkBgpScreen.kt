@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,17 +19,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,10 +40,19 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -50,6 +64,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.AsnHealthItem
 import com.example.data.model.IxpHealthItem
+import com.example.data.model.ServiceStatus
 import com.example.i18n.AppStrings
 import com.example.probe.CaDnssecLocalCheck
 import com.example.ui.components.OfflineCacheBanner
@@ -59,6 +74,32 @@ import com.example.ui.theme.LocalStatusPalette
 import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.MonoSmallStyle
 import com.example.ui.viewmodel.NetworkUiState
+import kotlin.math.hypot
+
+private data class AtlasHubNode(
+    val code: String,
+    val name: String,
+    val city: String,
+    val province: String,
+    val xFrac: Float,
+    val yFrac: Float,
+    val probeHost: String
+)
+
+private val CanadianAtlasHubs = listOf(
+    AtlasHubNode("VANIX", "Vancouver Internet Exchange", "Vancouver", "BC", 0.11f, 0.62f, "vanix.ca"),
+    AtlasHubNode("YYCIX", "Calgary Internet Exchange", "Calgary", "AB", 0.25f, 0.56f, "yycix.ca"),
+    AtlasHubNode("YEGIX", "Edmonton Internet Exchange", "Edmonton", "AB", 0.28f, 0.36f, "yegix.ca"),
+    AtlasHubNode("YWGIX", "Winnipeg Internet Exchange", "Winnipeg", "MB", 0.46f, 0.60f, "mbix.ca"),
+    AtlasHubNode("TORIX", "Toronto Internet Exchange", "Toronto", "ON", 0.67f, 0.72f, "www.torix.ca"),
+    AtlasHubNode("OTTIX", "Ottawa / CIRA Core", "Ottawa", "ON", 0.74f, 0.56f, "www.cira.ca"),
+    AtlasHubNode("QIX", "Quebec Internet Exchange", "Montréal", "QC", 0.81f, 0.50f, "qix.ca"),
+    AtlasHubNode("HFXIX", "Halifax Atlantic Exchange", "Halifax", "NS", 0.92f, 0.62f, "hfxix.ca")
+)
+
+private val AtlasBackboneEdges = listOf(
+    0 to 1, 0 to 2, 1 to 2, 1 to 3, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 4 to 6, 6 to 7
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,6 +109,7 @@ fun NetworkBgpScreen(
     onRefresh: () -> Unit,
     onAsnSearchChange: (String) -> Unit,
     onRunLocalCaDnssec: () -> Unit,
+    onProbeAtlasHub: (label: String, host: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val previewPainter = if (LocalInspectionMode.current) {
@@ -75,6 +117,7 @@ fun NetworkBgpScreen(
     } else {
         null
     }
+    var selectedHubCode by remember { mutableStateOf("TORIX") }
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -92,55 +135,15 @@ fun NetworkBgpScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                item(key = "network_hero") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(152.dp)
-                        ) {
-                            AsyncImage(
-                                model = R.drawable.img_network_hero_1798393432993,
-                                contentDescription = "Canadian backbone topology",
-                                placeholder = previewPainter,
-                                error = previewPainter,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(Color(0xB30D1117), Color(0xF00D1117))
-                                        )
-                                    )
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.Bottom
-                            ) {
-                                Text(
-                                    text = strings.networkHeroTitle,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = Color.White
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = strings.networkHeroSubtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFFCBD5E1),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
+                item(key = "atlas_interactive_map") {
+                    CanadianAtlasMapCard(
+                        ixps = state.networkHealth?.ixps.orEmpty(),
+                        selectedHubCode = selectedHubCode,
+                        previewPainter = previewPainter,
+                        strings = strings,
+                        onSelectHub = { selectedHubCode = it },
+                        onProbeHub = onProbeAtlasHub
+                    )
                 }
 
                 if (state.networkHealth?.isFromCache == true) {
@@ -152,7 +155,7 @@ fun NetworkBgpScreen(
                     }
                 }
 
-                // Local .ca DNSSEC diagnostic card (always works directly from Android!)
+                // Local .ca DNSSEC diagnostic card
                 item(key = "local_dnssec_card") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -210,7 +213,6 @@ fun NetworkBgpScreen(
                     }
                 }
 
-                // Backend .ca DNSSEC status from /v1/network-ca.json
                 state.networkHealth?.let { net ->
                     item(key = "backend_dnssec") {
                         Card(
@@ -246,6 +248,72 @@ fun NetworkBgpScreen(
                                     style = MonoSmallStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                        }
+                    }
+
+                    if (net.ripeAtlas.onlineProbesCa != null || net.ripeAtlas.totalProbesCa != null || net.ripeAtlas.notes.isNotBlank()) {
+                        item(key = "ripe_atlas_card") {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = strings.ripeAtlasTitle,
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        StatusBadgePill(status = net.ripeAtlas.status, strings = strings)
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(strings.onlineProbesLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(
+                                                text = buildString {
+                                                    append(net.ripeAtlas.onlineProbesCa?.toString() ?: "—")
+                                                    net.ripeAtlas.totalProbesCa?.let { append(" / $it") }
+                                                },
+                                                style = MonoMetricStyle,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(strings.connectedAsnsLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(
+                                                text = net.ripeAtlas.connectedAsns?.toString() ?: net.asns.size.toString(),
+                                                style = MonoMetricStyle,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(strings.medianRttLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(
+                                                text = net.ripeAtlas.medianRttMs?.let { String.format("%.1f ms", it) } ?: "—",
+                                                style = MonoMetricStyle,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    if (net.ripeAtlas.notes.isNotBlank()) {
+                                        Text(
+                                            text = net.ripeAtlas.notes,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -328,6 +396,203 @@ fun NetworkBgpScreen(
                 }
 
                 item(key = "bottom_pad") { Spacer(Modifier.height(16.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CanadianAtlasMapCard(
+    ixps: List<IxpHealthItem>,
+    selectedHubCode: String,
+    previewPainter: androidx.compose.ui.graphics.painter.Painter?,
+    strings: AppStrings,
+    onSelectHub: (String) -> Unit,
+    onProbeHub: (label: String, host: String) -> Unit
+) {
+    val palette = LocalStatusPalette.current
+    val selectedHub = CanadianAtlasHubs.firstOrNull { it.code == selectedHubCode } ?: CanadianAtlasHubs[4]
+    val liveMatch = ixps.firstOrNull { ixp ->
+        ixp.id.contains(selectedHub.code, ignoreCase = true) ||
+            ixp.name.contains(selectedHub.code, ignoreCase = true) ||
+            ixp.city.contains(selectedHub.city.take(4), ignoreCase = true)
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(210.dp)
+            ) {
+                AsyncImage(
+                    model = R.drawable.img_network_hero_1798393432993,
+                    contentDescription = "Canadian backbone topology map",
+                    placeholder = previewPainter,
+                    error = previewPainter,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0x9E0D1117), Color(0xDC0D1117))
+                            )
+                        )
+                )
+
+                // Interactive trans-Canadian IXP & backbone node canvas
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("atlas_interactive_canvas")
+                        .pointerInput(ixps) {
+                            detectTapGestures { tap ->
+                                val nearest = CanadianAtlasHubs.minByOrNull { hub ->
+                                    hypot(
+                                        tap.x - hub.xFrac * size.width,
+                                        tap.y - hub.yFrac * size.height
+                                    )
+                                }
+                                if (nearest != null) {
+                                    onSelectHub(nearest.code)
+                                }
+                            }
+                        }
+                ) {
+                    val dashed = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                    AtlasBackboneEdges.forEach { (aIdx, bIdx) ->
+                        val a = CanadianAtlasHubs[aIdx]
+                        val b = CanadianAtlasHubs[bIdx]
+                        drawLine(
+                            color = Color(0x9934D399),
+                            start = Offset(a.xFrac * size.width, a.yFrac * size.height),
+                            end = Offset(b.xFrac * size.width, b.yFrac * size.height),
+                            strokeWidth = 2.dp.toPx(),
+                            pathEffect = dashed
+                        )
+                    }
+
+                    CanadianAtlasHubs.forEach { hub ->
+                        val center = Offset(hub.xFrac * size.width, hub.yFrac * size.height)
+                        val match = ixps.firstOrNull {
+                            it.id.contains(hub.code, ignoreCase = true) ||
+                                it.name.contains(hub.code, ignoreCase = true)
+                        }
+                        val nodeColor = when (match?.status) {
+                            ServiceStatus.MAJOR_OUTAGE -> palette.majorOutage
+                            ServiceStatus.PARTIAL_OUTAGE -> palette.partialOutage
+                            ServiceStatus.DEGRADED -> palette.degraded
+                            else -> palette.operational
+                        }
+                        val isSelected = hub.code == selectedHub.code
+                        if (isSelected) {
+                            drawCircle(
+                                color = Color(0xFFFF6B73).copy(alpha = 0.35f),
+                                radius = 16.dp.toPx(),
+                                center = center
+                            )
+                            drawCircle(
+                                color = Color.White,
+                                radius = 10.dp.toPx(),
+                                center = center,
+                                style = Stroke(width = 2.dp.toPx())
+                            )
+                        }
+                        drawCircle(
+                            color = nodeColor,
+                            radius = if (isSelected) 7.dp.toPx() else 5.dp.toPx(),
+                            center = center
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(14.dp)
+                ) {
+                    Text(
+                        text = strings.atlasMapTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = strings.tapNodeHint,
+                        style = MonoSmallStyle,
+                        color = Color(0xFFCBD5E1)
+                    )
+                }
+
+                // Hub label badges strip at bottom of map
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    listOf("VANIX", "YYCIX", "YWGIX", "TORIX", "QIX", "HFXIX").forEach { code ->
+                        val active = code == selectedHub.code
+                        Text(
+                            text = code,
+                            style = MonoSmallStyle,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                            color = if (active) Color(0xFFFF6B73) else Color(0xCCCBD5E1)
+                        )
+                    }
+                }
+            }
+
+            // Selected Atlas Hub detail footer
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${selectedHub.code} — ${selectedHub.name}",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = buildString {
+                                append("${selectedHub.city}, ${selectedHub.province}")
+                                liveMatch?.peersCount?.let { append(" • $it peers") }
+                                liveMatch?.latencyMs?.let { append(" • ${it}ms") }
+                            },
+                            style = MonoSmallStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    StatusBadgePill(
+                        status = liveMatch?.status ?: ServiceStatus.OPERATIONAL,
+                        strings = strings
+                    )
+                }
+
+                FilledTonalButton(
+                    onClick = { onProbeHub("${selectedHub.code} (${selectedHub.city})", selectedHub.probeHost) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("probe_atlas_hub_${selectedHub.code}")
+                ) {
+                    Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("${strings.probeLocally}: ${selectedHub.probeHost}")
+                }
             }
         }
     }

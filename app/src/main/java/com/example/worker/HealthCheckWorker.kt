@@ -34,8 +34,13 @@ class HealthCheckWorker(
 
         val isFr = prefs.language == AppLanguage.FR
         val prevById = previousSnapshot.services.associateBy { it.id }
+        val candidateServices = if (prefs.alertsWatchlistOnly && prefs.pinnedServiceIds.isNotEmpty()) {
+            latest.services.filter { it.id in prefs.pinnedServiceIds }
+        } else {
+            latest.services
+        }
 
-        val newlyImpacted = latest.services.filter { svc ->
+        val newlyImpacted = candidateServices.filter { svc ->
             val oldStatus = prevById[svc.id]?.status ?: ServiceStatus.OPERATIONAL
             val qualifies = if (prefs.notifyOnDegraded) {
                 svc.status.isIssue
@@ -45,7 +50,7 @@ class HealthCheckWorker(
             qualifies && svc.status.severity > oldStatus.severity
         }
 
-        val recovered = latest.services.filter { svc ->
+        val recovered = candidateServices.filter { svc ->
             val oldStatus = prevById[svc.id]?.status ?: ServiceStatus.OPERATIONAL
             oldStatus.isIssue && svc.status == ServiceStatus.OPERATIONAL
         }

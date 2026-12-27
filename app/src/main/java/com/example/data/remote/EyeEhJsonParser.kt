@@ -7,10 +7,12 @@ import com.example.data.model.CanadianNetworkHealth
 import com.example.data.model.IncidentItem
 import com.example.data.model.IxpHealthItem
 import com.example.data.model.MonitoredService
+import com.example.data.model.RipeAtlasSummary
 import com.example.data.model.ServiceCategory
 import com.example.data.model.ServiceStatus
 import com.example.data.model.StatusSnapshot
 import com.example.data.model.TickEntry
+import com.example.data.model.VendorAdvisoryItem
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -118,8 +120,11 @@ object EyeEhJsonParser {
         }
 
         val activeIncidents = parseIncidentsArray(
-            root.optJSONArrayAny("active_incidents", "activeIncidents", "incidents", "advisories"),
+            root.optJSONArrayAny("active_incidents", "activeIncidents", "incidents"),
             defaultActive = true
+        )
+        val vendorAdvisories = parseVendorAdvisories(
+            root.optJSONArrayAny("vendor_advisories", "vendorAdvisories", "advisories", "vendor_feeds", "vendorFeeds")
         )
 
         val rawServiceEntries = extractObjectEntries(root, listOf("services", "checks", "monitors", "items"))
@@ -147,12 +152,15 @@ object EyeEhJsonParser {
 
             val inlineTicks = parseTicks(obj.optJSONArrayAny("ticks", "ticks_24h", "ticks24h", "history", "sparkline"))
             val ticks24h = if (inlineTicks.isNotEmpty()) inlineTicks else history24h[id]?.second.orEmpty()
+            val inline90d = parseTicks(obj.optJSONArrayAny("ticks_90d", "ticks90d", "history_90d", "days_90"))
+            val ticks90d = if (inline90d.isNotEmpty()) inline90d else history90d[id]?.second.orEmpty()
 
             val uptime24h = obj.optDoubleAny("uptime_24h", "uptime24h", "uptime_pct", "uptimePct")
                 ?: history24h[id]?.first
                 ?: computeUptimeFromTicks(ticks24h)
             val uptime90d = obj.optDoubleAny("uptime_90d", "uptime90d")
                 ?: history90d[id]?.first
+                ?: computeUptimeFromTicks(ticks90d)
 
             val probeObj = obj.optJSONObject("probe")
             val rawProbeUrl = obj.optStringAny("probe_url", "probeUrl", "endpoint", "target_url", "targetUrl", "url")
@@ -198,6 +206,7 @@ object EyeEhJsonParser {
                 summaryEn = sumEn ?: meta?.summaryEn.orEmpty(),
                 summaryFr = sumFr ?: meta?.summaryFr.orEmpty(),
                 ticks24h = ticks24h,
+                ticks90d = ticks90d,
                 uptime24hPct = uptime24h,
                 uptime90dPct = uptime90d,
                 activeIncidentCount = relatedIncidents
@@ -217,7 +226,8 @@ object EyeEhJsonParser {
             isFromCache = isFromCache,
             overallStatus = overallStatus,
             services = services,
-            activeIncidents = activeIncidents
+            activeIncidents = activeIncidents,
+            vendorAdvisories = vendorAdvisories
         )
     }
 
@@ -355,14 +365,60 @@ object EyeEhJsonParser {
             )
         }
 
+        val atlasObj = root.optJSONObject("ripe_atlas")
+            ?: root.optJSONObject("ripeAtlas")
+            ?: root.optJSONObject("atlas")
+        val ripeAtlas = if (atlasObj != null) {
+            RipeAtlasSummary(
+                onlineProbesCa = atlasObj.optIntAny("online_probes", "onlineProbes", "connected_probes", "active_probes", "online", "count"),
+                totalProbesCa = atlasObj.optIntAny("total_probes", "totalProbes", "total", "registered_probes"),
+                connectedAsns = atlasObj.optIntAny("asns", "connected_asns", "unique_asns", "asn_count"),
+                medianRttMs = atlasObj.optDoubleAny("median_rtt_ms", "medianRttMs", "avg_rtt_ms", "rtt_ms"),
+                status = ServiceStatus.fromRaw(atlasObj.optStringAny("status", "state", "health")),
+                notes = atlasObj.optStringAny("notes", "summary", "message") ?: ""
+            )
+        } else {
+            RipeAtlasSummary()
+        }
+
         return CanadianNetworkHealth(
             generatedAt = generatedAt,
             fetchedAtEpochMs = fetchedAtEpochMs,
             isFromCache = isFromCache,
             asns = asns,
             ixps = ixps,
-            caDnssec = caDnssec
+            caDnssec = caDnssec,
+            ripeAtlas = ripeAtlas
         )
+    }
+
+    private fun parseVendorAdvisories(arr: JSONArray?): List<VendorAdvisoryItem> {
+        if (arr == null) return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optStringAny("id", "guid", "slug", "vendor_id") ?: "va_$i"
+                val vendor = obj.optStringAny("vendor", "vendor_name", "vendorName", "service", "provider", "source") ?: "Vendor"
+                val title = obj.optStringAny("title", "headline", "name", "summary", "message") ?: continue
+                val summary = obj.optStringAny("summary", "description", "details", "body") ?: ""
+                val status = ServiceStatus.fromRaw(obj.optStringAny("status", "severity", "impact", "state"))
+                val published = obj.optStringAny("published_at", "publishedAt", "updated_at", "updatedAt", "date") ?: ""
+                val url = obj.optStringAny("url", "link", "status_url", "vendor_url")
+                val region = obj.optStringAny("region", "scope", "canada_impact") ?: ""
+                add(
+                    VendorAdvisoryItem(
+                        id = id,
+                        vendorName = vendor,
+                        title = title,
+                        summary = summary,
+                        status = status,
+                        publishedAt = published,
+                        url = url,
+                        regionNote = region
+                    )
+                )
+            }
+        }
     }
 
     private fun parseIncidentsArray(arr: JSONArray?, defaultActive: Boolean): List<IncidentItem> {

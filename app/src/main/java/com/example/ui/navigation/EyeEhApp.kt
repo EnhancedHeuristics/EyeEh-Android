@@ -13,14 +13,17 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.outlined.Dns
-import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -44,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -57,8 +61,11 @@ import com.example.data.model.AppLanguage
 import com.example.i18n.AppStrings
 import com.example.i18n.BilingualStrings
 import com.example.ui.screens.AdvisoriesScreen
+import com.example.ui.screens.FeedsAndMethodologyScreen
+import com.example.ui.screens.KnowledgeScreen
 import com.example.ui.screens.NetworkBgpScreen
 import com.example.ui.screens.ProbeLabScreen
+import com.example.ui.screens.SectorsScreen
 import com.example.ui.screens.ServiceDetailScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StatusDashboardScreen
@@ -67,6 +74,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 object StatusRoute
+
+@Serializable
+object SectorsRoute
 
 @Serializable
 object ProbesRoute
@@ -78,7 +88,13 @@ object NetworkRoute
 object AdvisoriesRoute
 
 @Serializable
+object KnowledgeRoute
+
+@Serializable
 object SettingsRoute
+
+@Serializable
+object FeedsApiRoute
 
 @Serializable
 data class ServiceDetailRoute(val serviceId: String)
@@ -100,25 +116,32 @@ private val TopLevelDestinations = listOf(
         tag = "nav_status"
     ),
     TopLevelDestination(
+        route = SectorsRoute,
+        label = { it.navSectors },
+        selectedIcon = Icons.Filled.GridView,
+        unselectedIcon = Icons.Outlined.GridView,
+        tag = "nav_sectors"
+    ),
+    TopLevelDestination(
+        route = NetworkRoute,
+        label = { it.navAtlas },
+        selectedIcon = Icons.Filled.Public,
+        unselectedIcon = Icons.Outlined.Public,
+        tag = "nav_atlas"
+    ),
+    TopLevelDestination(
+        route = AdvisoriesRoute,
+        label = { it.navIntelligence },
+        selectedIcon = Icons.Filled.Security,
+        unselectedIcon = Icons.Outlined.Security,
+        tag = "nav_intelligence"
+    ),
+    TopLevelDestination(
         route = ProbesRoute,
         label = { it.navProbes },
         selectedIcon = Icons.Filled.Speed,
         unselectedIcon = Icons.Outlined.Speed,
         tag = "nav_probes"
-    ),
-    TopLevelDestination(
-        route = NetworkRoute,
-        label = { it.navNetwork },
-        selectedIcon = Icons.Filled.Dns,
-        unselectedIcon = Icons.Outlined.Dns,
-        tag = "nav_network"
-    ),
-    TopLevelDestination(
-        route = AdvisoriesRoute,
-        label = { it.navAdvisories },
-        selectedIcon = Icons.Filled.Notifications,
-        unselectedIcon = Icons.Outlined.Notifications,
-        tag = "nav_advisories"
     )
 )
 
@@ -134,6 +157,7 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
     val probeLabState by viewModel.probeLabState.collectAsStateWithLifecycle()
     val probeHistory by viewModel.probeHistory.collectAsStateWithLifecycle()
     val latestProbeByServiceId by viewModel.latestProbeByServiceId.collectAsStateWithLifecycle()
+    val inspectorState by viewModel.inspectorState.collectAsStateWithLifecycle()
 
     val strings = BilingualStrings.forLanguage(preferences.language)
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -141,6 +165,7 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
 
     val isTopLevel = currentDest == null ||
         currentDest.hasRoute(StatusRoute::class) ||
+        currentDest.hasRoute(SectorsRoute::class) ||
         currentDest.hasRoute(ProbesRoute::class) ||
         currentDest.hasRoute(NetworkRoute::class) ||
         currentDest.hasRoute(AdvisoriesRoute::class)
@@ -195,6 +220,15 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
                         },
                         actions = {
                             IconButton(
+                                onClick = { navController.navigate(KnowledgeRoute) },
+                                modifier = Modifier.testTag("top_knowledge_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.MenuBook,
+                                    contentDescription = strings.navKnowledge
+                                )
+                            }
+                            IconButton(
                                 onClick = { viewModel.refreshAll() },
                                 modifier = Modifier.testTag("top_refresh_button")
                             ) {
@@ -233,7 +267,13 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
                                         contentDescription = dest.label(strings)
                                     )
                                 },
-                                label = { Text(dest.label(strings)) },
+                                label = {
+                                    Text(
+                                        text = dest.label(strings),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 modifier = Modifier.testTag(dest.tag)
                             )
                         }
@@ -259,7 +299,13 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
                                         contentDescription = dest.label(strings)
                                     )
                                 },
-                                label = { Text(dest.label(strings)) },
+                                label = {
+                                    Text(
+                                        text = dest.label(strings),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 modifier = Modifier.testTag(dest.tag)
                             )
                         }
@@ -275,15 +321,44 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
                         StatusDashboardScreen(
                             state = dashboardState,
                             transport = transport,
+                            pinnedServiceIds = preferences.pinnedServiceIds,
+                            useUtcTime = preferences.useUtcTime,
                             latestProbeByServiceId = latestProbeByServiceId,
                             strings = strings,
                             onRefresh = { viewModel.refreshDashboard() },
                             onSelectCategory = viewModel::selectCategory,
                             onToggleIssuesOnly = viewModel::toggleIssuesOnly,
+                            onTogglePinnedOnly = viewModel::togglePinnedOnly,
+                            onSelectTimeframe = viewModel::selectTimeframe,
+                            onTogglePinService = viewModel::togglePinService,
+                            onClearWatchlist = viewModel::clearWatchlist,
+                            onShareWatchlistUrl = viewModel::buildWatchlistShareUrl,
+                            onImportWatchlist = viewModel::importWatchlistFromInput,
+                            onProbePinnedWatchlist = viewModel::probePinnedWatchlist,
                             onSearchChange = viewModel::updateSearchQuery,
                             onServiceClick = { id -> navController.navigate(ServiceDetailRoute(id)) },
                             onQuickProbeService = { svc -> viewModel.probeServiceLocally(svc) },
                             onOpenProbeLab = { navigateTopLevel(ProbesRoute) }
+                        )
+                    }
+
+                    composable<SectorsRoute> {
+                        SectorsScreen(
+                            dashboardState = dashboardState,
+                            probeLabState = probeLabState,
+                            latestProbeByServiceId = latestProbeByServiceId,
+                            strings = strings,
+                            onRefresh = { viewModel.refreshDashboard() },
+                            onOpenSectorInStatus = { category ->
+                                viewModel.selectCategory(category)
+                                navigateTopLevel(StatusRoute)
+                            },
+                            onProbeSector = { category ->
+                                viewModel.probeSectorLocally(category)
+                            },
+                            onOpenServiceDetail = { id ->
+                                navController.navigate(ServiceDetailRoute(id))
+                            }
                         )
                     }
 
@@ -309,7 +384,11 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
                             strings = strings,
                             onRefresh = { viewModel.refreshNetwork() },
                             onAsnSearchChange = viewModel::updateAsnSearchQuery,
-                            onRunLocalCaDnssec = viewModel::runLocalCaDnssecChecks
+                            onRunLocalCaDnssec = viewModel::runLocalCaDnssecChecks,
+                            onProbeAtlasHub = { label, host ->
+                                viewModel.probeHostDirect(label, host)
+                                navigateTopLevel(ProbesRoute)
+                            }
                         )
                     }
 
@@ -317,7 +396,17 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
                         AdvisoriesScreen(
                             state = advisoriesState,
                             strings = strings,
-                            onRefresh = { viewModel.refreshAdvisories() }
+                            onRefresh = { viewModel.refreshAdvisories() },
+                            onBreachSearchChange = viewModel::updateBreachSearchQuery,
+                            onSelectBreachCategory = viewModel::selectBreachCategory
+                        )
+                    }
+
+                    composable<KnowledgeRoute> {
+                        KnowledgeScreen(
+                            strings = strings,
+                            onBack = { navController.popBackStack() },
+                            onOpenApiFeedsInspector = { navController.navigate(FeedsApiRoute) }
                         )
                     }
 
@@ -327,12 +416,25 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
                         val serviceProbes = probeHistory.filter { it.serviceId == route.serviceId }
                         ServiceDetailScreen(
                             service = service,
+                            isPinned = route.serviceId in preferences.pinnedServiceIds,
                             serviceProbeHistory = serviceProbes,
                             isProbing = dashboardState.activeProbingServiceId == route.serviceId,
                             probeStep = if (dashboardState.activeProbingServiceId == route.serviceId) dashboardState.activeProbeStep else null,
                             strings = strings,
                             onBack = { navController.popBackStack() },
+                            onTogglePin = viewModel::togglePinService,
                             onRunLocalProbe = { svc, type -> viewModel.probeServiceLocally(svc, type) }
+                        )
+                    }
+
+                    composable<FeedsApiRoute> {
+                        FeedsAndMethodologyScreen(
+                            baseUrl = preferences.customBaseUrl,
+                            inspectorState = inspectorState,
+                            strings = strings,
+                            onBack = { navController.popBackStack() },
+                            onInspectEndpoint = viewModel::inspectEndpoint,
+                            onDismissInspector = viewModel::dismissInspector
                         )
                     }
 
@@ -341,11 +443,14 @@ fun EyeEhApp(viewModel: EyeEhViewModel) {
                             preferences = preferences,
                             strings = strings,
                             onBack = { navController.popBackStack() },
+                            onOpenFeedsApi = { navController.navigate(FeedsApiRoute) },
                             onSetLanguage = viewModel::setLanguage,
                             onSetThemeMode = viewModel::setThemeMode,
+                            onSetUseUtcTime = viewModel::setUseUtcTime,
                             onSetAlertsEnabled = viewModel::setAlertsEnabled,
                             onSetPollInterval = viewModel::setPollIntervalMinutes,
                             onSetNotifyDegraded = viewModel::setNotifyOnDegraded,
+                            onSetAlertsWatchlistOnly = viewModel::setAlertsWatchlistOnly,
                             onSaveBaseUrl = viewModel::setCustomBaseUrl,
                             onClearCache = viewModel::clearOfflineCache,
                             onClearProbeHistory = viewModel::clearProbeHistory

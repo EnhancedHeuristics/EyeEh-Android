@@ -82,6 +82,7 @@ data class MonitoredService(
     val summaryEn: String = "",
     val summaryFr: String = "",
     val ticks24h: List<TickEntry> = emptyList(),
+    val ticks90d: List<TickEntry> = emptyList(),
     val uptime24hPct: Double? = null,
     val uptime90dPct: Double? = null,
     val activeIncidentCount: Int = 0
@@ -89,6 +90,22 @@ data class MonitoredService(
     fun localizedName(isFrench: Boolean): String = if (isFrench && nameFr.isNotBlank()) nameFr else nameEn
     fun localizedSummary(isFrench: Boolean): String = if (isFrench && summaryFr.isNotBlank()) summaryFr else summaryEn
 }
+
+enum class HistoryTimeframe {
+    HOURS_24,
+    DAYS_90
+}
+
+data class VendorAdvisoryItem(
+    val id: String,
+    val vendorName: String,
+    val title: String,
+    val summary: String,
+    val status: ServiceStatus,
+    val publishedAt: String,
+    val url: String? = null,
+    val regionNote: String = ""
+)
 
 data class IncidentItem(
     val id: String,
@@ -122,7 +139,8 @@ data class StatusSnapshot(
     val isFromCache: Boolean,
     val overallStatus: ServiceStatus,
     val services: List<MonitoredService>,
-    val activeIncidents: List<IncidentItem>
+    val activeIncidents: List<IncidentItem>,
+    val vendorAdvisories: List<VendorAdvisoryItem> = emptyList()
 ) {
     val operationalCount: Int get() = services.count { it.status == ServiceStatus.OPERATIONAL }
     val degradedCount: Int get() = services.count { it.status == ServiceStatus.DEGRADED }
@@ -158,13 +176,23 @@ data class CaDnssecHealth(
     val notes: String = ""
 )
 
+data class RipeAtlasSummary(
+    val onlineProbesCa: Int? = null,
+    val totalProbesCa: Int? = null,
+    val connectedAsns: Int? = null,
+    val medianRttMs: Double? = null,
+    val status: ServiceStatus = ServiceStatus.UNKNOWN,
+    val notes: String = ""
+)
+
 data class CanadianNetworkHealth(
     val generatedAt: String,
     val fetchedAtEpochMs: Long,
     val isFromCache: Boolean,
     val asns: List<AsnHealthItem>,
     val ixps: List<IxpHealthItem>,
-    val caDnssec: CaDnssecHealth
+    val caDnssec: CaDnssecHealth,
+    val ripeAtlas: RipeAtlasSummary = RipeAtlasSummary()
 )
 
 enum class LocalProbeType(val code: String) {
@@ -264,12 +292,16 @@ enum class AppThemeMode(val code: String) {
 data class UserPreferences(
     val language: AppLanguage = AppLanguage.EN,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val useUtcTime: Boolean = true,
     val alertsEnabled: Boolean = false,
     val pollIntervalMinutes: Long = 30L,
     val notifyOnDegraded: Boolean = true,
+    val alertsWatchlistOnly: Boolean = false,
+    val pinnedServiceIds: Set<String> = emptySet(),
     val customBaseUrl: String = DEFAULT_BASE_URL
 ) {
     companion object {
         const val DEFAULT_BASE_URL = "https://data.eyeeh.ca"
+        const val WEB_BASE_URL = "https://eyeeh.ca"
     }
 }

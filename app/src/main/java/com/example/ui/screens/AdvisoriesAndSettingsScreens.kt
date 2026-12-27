@@ -23,10 +23,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
@@ -34,10 +39,12 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,6 +54,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,14 +72,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AppLanguage
 import com.example.data.model.AppThemeMode
 import com.example.data.model.BreachAdvisoryItem
 import com.example.data.model.IncidentItem
 import com.example.data.model.UserPreferences
+import com.example.data.model.VendorAdvisoryItem
 import com.example.i18n.AppStrings
 import com.example.ui.components.StatusBadgePill
+import com.example.ui.theme.MonoMetricStyle
 import com.example.ui.theme.MonoSmallStyle
 import com.example.ui.viewmodel.AdvisoriesUiState
 import com.example.worker.OutageNotificationHelper
@@ -83,10 +94,25 @@ fun AdvisoriesScreen(
     state: AdvisoriesUiState,
     strings: AppStrings,
     onRefresh: () -> Unit,
+    onBreachSearchChange: (String) -> Unit,
+    onSelectBreachCategory: (String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
+
+    val kevOrRansomCount = state.breaches.count { b ->
+        b.source.contains("KEV", ignoreCase = true) ||
+            b.category.contains("KEV", ignoreCase = true) ||
+            b.category.contains("Ransom", ignoreCase = true) ||
+            b.title.contains("Ransom", ignoreCase = true)
+    }
+    val topSources = state.breaches
+        .groupingBy { it.source.ifBlank { "CCCS / OIPC" } }
+        .eachCount()
+        .entries
+        .sortedByDescending { it.value }
+        .take(5)
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -104,28 +130,105 @@ fun AdvisoriesScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                item(key = "intel_hero_summary") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = strings.intelligenceHeroTitle,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = strings.intelligenceHeroSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                IntelStatBox(strings.activeIncidentsStat, state.incidents.size, Modifier.weight(1f))
+                                IntelStatBox(strings.vendorFeedsStat, state.vendorAdvisories.size, Modifier.weight(1f))
+                                IntelStatBox(strings.breachesStat, state.breaches.size, Modifier.weight(1f))
+                                IntelStatBox(strings.kevRansomwareStat, kevOrRansomCount, Modifier.weight(1f))
+                            }
+                            if (topSources.isNotEmpty()) {
+                                HorizontalDivider()
+                                Text(
+                                    text = strings.threatSourcesBreakdown,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val maxCount = topSources.maxOf { it.value }.coerceAtLeast(1)
+                                topSources.forEach { (src, count) ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = src,
+                                            style = MonoSmallStyle,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            modifier = Modifier.width(104.dp)
+                                        )
+                                        LinearProgressIndicator(
+                                            progress = { count.toFloat() / maxCount.toFloat() },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(6.dp)
+                                        )
+                                        Text(
+                                            text = count.toString(),
+                                            style = MonoSmallStyle,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 item(key = "advisories_tabs") {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         SegmentedButton(
                             selected = selectedTab == 0,
                             onClick = { selectedTab = 0 },
-                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
                             modifier = Modifier.testTag("tab_incidents")
                         ) {
-                            Text("${strings.activeIncidentsTab} (${state.incidents.size})")
+                            Text("${strings.activeIncidentsTab} (${state.incidents.size})", maxLines = 1)
                         }
                         SegmentedButton(
                             selected = selectedTab == 1,
                             onClick = { selectedTab = 1 },
-                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                            modifier = Modifier.testTag("tab_vendors")
+                        ) {
+                            Text("${strings.vendorAdvisoriesTab} (${state.vendorAdvisories.size})", maxLines = 1)
+                        }
+                        SegmentedButton(
+                            selected = selectedTab == 2,
+                            onClick = { selectedTab = 2 },
+                            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
                             modifier = Modifier.testTag("tab_breaches")
                         ) {
-                            Text("${strings.breachesAdvisoriesTab} (${state.breaches.size})")
+                            Text("${strings.breachesAdvisoriesTab} (${state.breaches.size})", maxLines = 1)
                         }
                     }
                 }
 
-                if (state.isLoading && state.incidents.isEmpty() && state.breaches.isEmpty()) {
+                if (state.isLoading && state.incidents.isEmpty() && state.breaches.isEmpty() && state.vendorAdvisories.isEmpty()) {
                     item(key = "adv_loading") {
                         Box(
                             modifier = Modifier
@@ -136,51 +239,214 @@ fun AdvisoriesScreen(
                             CircularProgressIndicator()
                         }
                     }
-                } else if (selectedTab == 0) {
-                    if (state.incidents.isEmpty()) {
-                        item(key = "no_incidents") {
-                            AdvisoryEmptyCard(
-                                icon = Icons.Outlined.WarningAmber,
-                                message = strings.noActiveIncidents
-                            )
-                        }
-                    } else {
-                        items(state.incidents, key = { it.id }) { incident ->
-                            IncidentCard(
-                                incident = incident,
-                                strings = strings,
-                                onOpenUrl = { url ->
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } else when (selectedTab) {
+                    0 -> {
+                        if (state.incidents.isEmpty()) {
+                            item(key = "no_incidents") {
+                                AdvisoryEmptyCard(
+                                    icon = Icons.Outlined.WarningAmber,
+                                    message = strings.noActiveIncidents
+                                )
+                            }
+                        } else {
+                            items(state.incidents, key = { it.id }) { incident ->
+                                IncidentCard(
+                                    incident = incident,
+                                    strings = strings,
+                                    onOpenUrl = { url ->
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        }
                                     }
-                                }
-                            )
+                                )
+                            }
                         }
                     }
-                } else {
-                    if (state.breaches.isEmpty()) {
-                        item(key = "no_breaches") {
-                            AdvisoryEmptyCard(
-                                icon = Icons.Outlined.Security,
-                                message = strings.noBreachesFound
-                            )
+
+                    1 -> {
+                        if (state.vendorAdvisories.isEmpty()) {
+                            item(key = "no_vendors") {
+                                AdvisoryEmptyCard(
+                                    icon = Icons.Outlined.Campaign,
+                                    message = strings.noVendorAdvisories
+                                )
+                            }
+                        } else {
+                            items(state.vendorAdvisories, key = { it.id }) { advisory ->
+                                VendorAdvisoryCard(
+                                    advisory = advisory,
+                                    strings = strings,
+                                    onOpenUrl = { url ->
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        }
+                                    }
+                                )
+                            }
                         }
-                    } else {
-                        items(state.breaches, key = { it.id }) { breach ->
-                            BreachCard(
-                                breach = breach,
-                                strings = strings,
-                                onOpenUrl = { url ->
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    }
+
+                    else -> {
+                        item(key = "breach_filters") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = state.breachSearchQuery,
+                                    onValueChange = onBreachSearchChange,
+                                    placeholder = { Text(strings.searchBreachesHint) },
+                                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                                    trailingIcon = {
+                                        if (state.breachSearchQuery.isNotEmpty()) {
+                                            IconButton(onClick = { onBreachSearchChange("") }) {
+                                                Icon(Icons.Outlined.Clear, contentDescription = "Clear")
+                                            }
+                                        }
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("breach_search_input")
+                                )
+                                val breachCats = listOf(
+                                    null to strings.filterAll,
+                                    "Breach" to "Breach",
+                                    "Ransomware" to "Ransomware",
+                                    "CCCS" to "CCCS",
+                                    "OIPC" to "OIPC",
+                                    "KEV" to "CISA KEV"
+                                )
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(breachCats) { (catKey, label) ->
+                                        FilterChip(
+                                            selected = state.selectedBreachCategory == catKey,
+                                            onClick = { onSelectBreachCategory(catKey) },
+                                            label = { Text(label) },
+                                            modifier = Modifier.testTag("breach_filter_${catKey ?: "all"}")
+                                        )
                                     }
                                 }
-                            )
+                            }
+                        }
+
+                        val filteredBreaches = state.filteredBreaches
+                        if (filteredBreaches.isEmpty()) {
+                            item(key = "no_breaches") {
+                                AdvisoryEmptyCard(
+                                    icon = Icons.Outlined.Security,
+                                    message = strings.noBreachesFound
+                                )
+                            }
+                        } else {
+                            items(filteredBreaches, key = { it.id }) { breach ->
+                                BreachCard(
+                                    breach = breach,
+                                    strings = strings,
+                                    onOpenUrl = { url ->
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
                 }
 
                 item(key = "bottom_pad") { Spacer(Modifier.height(16.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IntelStatBox(
+    label: String,
+    value: Int,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = value.toString(),
+                style = MonoMetricStyle,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun VendorAdvisoryCard(
+    advisory: VendorAdvisoryItem,
+    strings: AppStrings,
+    onOpenUrl: (String) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = advisory.vendorName,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                StatusBadgePill(status = advisory.status, strings = strings)
+            }
+            Text(
+                text = advisory.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (advisory.summary.isNotBlank()) {
+                Text(
+                    text = advisory.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = listOf(advisory.regionNote, advisory.publishedAt).filter { it.isNotBlank() }.joinToString(" • "),
+                    style = MonoSmallStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                advisory.url?.let { url ->
+                    TextButton(onClick = { onOpenUrl(url) }) {
+                        Text(strings.openSourceLink)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                    }
+                }
             }
         }
     }
@@ -358,11 +624,14 @@ fun SettingsScreen(
     preferences: UserPreferences,
     strings: AppStrings,
     onBack: () -> Unit,
+    onOpenFeedsApi: () -> Unit,
     onSetLanguage: (AppLanguage) -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
+    onSetUseUtcTime: (Boolean) -> Unit,
     onSetAlertsEnabled: (Boolean) -> Unit,
     onSetPollInterval: (Long) -> Unit,
     onSetNotifyDegraded: (Boolean) -> Unit,
+    onSetAlertsWatchlistOnly: (Boolean) -> Unit,
     onSaveBaseUrl: (String) -> Unit,
     onClearCache: () -> Unit,
     onClearProbeHistory: () -> Unit,
@@ -421,6 +690,19 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                item(key = "feeds_api_shortcut") {
+                    FilledTonalButton(
+                        onClick = onOpenFeedsApi,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_open_feeds_api_button")
+                    ) {
+                        Icon(Icons.Outlined.Code, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.feedsApiTitle)
+                    }
+                }
+
                 item(key = "lang_card") {
                     SettingsSectionCard(title = strings.languageSection) {
                         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -456,6 +738,28 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("theme_${mode.code}_button")
                                 ) { Text(label) }
                             }
+                        }
+
+                        HorizontalDivider()
+
+                        Text(
+                            text = strings.timeDisplaySection,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            SegmentedButton(
+                                selected = preferences.useUtcTime,
+                                onClick = { onSetUseUtcTime(true) },
+                                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                                modifier = Modifier.testTag("time_utc_button")
+                            ) { Text(strings.utcTimeLabel) }
+                            SegmentedButton(
+                                selected = !preferences.useUtcTime,
+                                onClick = { onSetUseUtcTime(false) },
+                                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                                modifier = Modifier.testTag("time_local_button")
+                            ) { Text(strings.localTimeLabel) }
                         }
                     }
                 }
@@ -523,6 +827,23 @@ fun SettingsScreen(
                                     checked = preferences.notifyOnDegraded,
                                     onCheckedChange = onSetNotifyDegraded,
                                     modifier = Modifier.testTag("alerts_degraded_switch")
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${strings.alertsWatchlistOnlyLabel} (${preferences.pinnedServiceIds.size})",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = preferences.alertsWatchlistOnly,
+                                    onCheckedChange = onSetAlertsWatchlistOnly,
+                                    modifier = Modifier.testTag("alerts_watchlist_only_switch")
                                 )
                             }
 

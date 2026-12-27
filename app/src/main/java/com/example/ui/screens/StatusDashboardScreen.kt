@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,12 +22,17 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -40,16 +46,25 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -58,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.model.HistoryTimeframe
 import com.example.data.model.LocalProbeResult
 import com.example.data.model.MonitoredService
 import com.example.data.model.ServiceCategory
@@ -68,7 +84,7 @@ import com.example.ui.components.OfflineCacheBanner
 import com.example.ui.components.StatusBadgePill
 import com.example.ui.components.TransportPill
 import com.example.ui.components.UptimeTicksSparkbar
-import com.example.ui.components.formatRelativeTime
+import com.example.ui.components.formatClockTimestamp
 import com.example.ui.components.statusColor
 import com.example.ui.theme.LocalStatusPalette
 import com.example.ui.theme.MonoMetricStyle
@@ -80,17 +96,64 @@ import com.example.ui.viewmodel.DashboardUiState
 fun StatusDashboardScreen(
     state: DashboardUiState,
     transport: NetworkTransportInfo,
+    pinnedServiceIds: Set<String>,
+    useUtcTime: Boolean,
     latestProbeByServiceId: Map<String, LocalProbeResult>,
     strings: AppStrings,
     onRefresh: () -> Unit,
     onSelectCategory: (ServiceCategory?) -> Unit,
     onToggleIssuesOnly: () -> Unit,
+    onTogglePinnedOnly: () -> Unit,
+    onSelectTimeframe: (HistoryTimeframe) -> Unit,
+    onTogglePinService: (String) -> Unit,
+    onClearWatchlist: () -> Unit,
+    onShareWatchlistUrl: () -> String,
+    onImportWatchlist: (String) -> Int,
+    onProbePinnedWatchlist: () -> Unit,
     onSearchChange: (String) -> Unit,
     onServiceClick: (String) -> Unit,
     onQuickProbeService: (MonitoredService) -> Unit,
     onOpenProbeLab: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    var showImportDialog by remember { mutableStateOf(false) }
+    var importInput by remember { mutableStateOf("") }
+
+    if (showImportDialog) {
+        AlertDialog(
+            onDismissRequest = { showImportDialog = false },
+            title = { Text(strings.importWatchlistLink) },
+            text = {
+                OutlinedTextField(
+                    value = importInput,
+                    onValueChange = { importInput = it },
+                    placeholder = { Text(strings.watchlistImportHint) },
+                    singleLine = false,
+                    maxLines = 3,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("watchlist_import_input")
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onImportWatchlist(importInput)
+                        importInput = ""
+                        showImportDialog = false
+                    },
+                    modifier = Modifier.testTag("watchlist_import_confirm_button")
+                ) { Text(strings.importAction) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImportDialog = false }) {
+                    Text(strings.cancelAction)
+                }
+            }
+        )
+    }
+
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
@@ -130,7 +193,8 @@ fun StatusDashboardScreen(
 
                 else -> {
                     val snapshot = state.snapshot
-                    val filtered = state.filteredServices
+                    val pinnedServices = snapshot.services.filter { it.id in pinnedServiceIds }
+                    val filtered = state.filteredServices(pinnedServiceIds)
                     val availableCategories = ServiceCategory.entries.filter { cat ->
                         snapshot.services.any { it.category == cat }
                     }
@@ -146,6 +210,7 @@ fun StatusDashboardScreen(
                             DashboardHeroCard(
                                 snapshot = snapshot,
                                 transport = transport,
+                                useUtcTime = useUtcTime,
                                 strings = strings
                             )
                         }
@@ -159,36 +224,86 @@ fun StatusDashboardScreen(
                             }
                         }
 
-                        item(key = "search_bar") {
-                            OutlinedTextField(
-                                value = state.searchQuery,
-                                onValueChange = onSearchChange,
-                                placeholder = { Text(strings.searchServicesHint) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Search,
-                                        contentDescription = strings.searchServicesHint
-                                    )
-                                },
-                                trailingIcon = {
-                                    if (state.searchQuery.isNotEmpty()) {
-                                        IconButton(
-                                            onClick = { onSearchChange("") },
-                                            modifier = Modifier.testTag("clear_search_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Clear,
-                                                contentDescription = "Clear search"
-                                            )
-                                        }
+                        // Pinned Watchlist card (eyeeh.ca ?watch= parity)
+                        item(key = "pinned_watchlist_card") {
+                            PinnedWatchlistBarCard(
+                                pinnedServices = pinnedServices,
+                                strings = strings,
+                                onOpenService = onServiceClick,
+                                onProbePinned = onProbePinnedWatchlist,
+                                onShareLink = {
+                                    val shareUrl = onShareWatchlistUrl()
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, "EyeEh Watchlist")
+                                        putExtra(Intent.EXTRA_TEXT, shareUrl)
                                     }
+                                    context.startActivity(Intent.createChooser(intent, strings.shareWatchlistLink))
                                 },
-                                singleLine = true,
-                                shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("service_search_input")
+                                onImportClick = { showImportDialog = true },
+                                onClear = onClearWatchlist
                             )
+                        }
+
+                        // Search + 24h / 90d timeframe selector
+                        item(key = "search_and_timeframe") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedTextField(
+                                    value = state.searchQuery,
+                                    onValueChange = onSearchChange,
+                                    placeholder = { Text(strings.searchServicesHint) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Search,
+                                            contentDescription = strings.searchServicesHint
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        if (state.searchQuery.isNotEmpty()) {
+                                            IconButton(
+                                                onClick = { onSearchChange("") },
+                                                modifier = Modifier.testTag("clear_search_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Clear,
+                                                    contentDescription = "Clear search"
+                                                )
+                                            }
+                                        }
+                                    },
+                                    singleLine = true,
+                                    shape = MaterialTheme.shapes.medium,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("service_search_input")
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${filtered.size} / ${snapshot.services.size} • ${if (useUtcTime) strings.utcTimeLabel else strings.localTimeLabel}",
+                                        style = MonoSmallStyle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    SingleChoiceSegmentedButtonRow {
+                                        SegmentedButton(
+                                            selected = state.selectedTimeframe == HistoryTimeframe.HOURS_24,
+                                            onClick = { onSelectTimeframe(HistoryTimeframe.HOURS_24) },
+                                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                                            modifier = Modifier.testTag("timeframe_24h_button")
+                                        ) { Text(strings.timeframe24h) }
+                                        SegmentedButton(
+                                            selected = state.selectedTimeframe == HistoryTimeframe.DAYS_90,
+                                            onClick = { onSelectTimeframe(HistoryTimeframe.DAYS_90) },
+                                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                                            modifier = Modifier.testTag("timeframe_90d_button")
+                                        ) { Text(strings.timeframe90d) }
+                                    }
+                                }
+                            }
                         }
 
                         item(key = "filter_chips") {
@@ -196,6 +311,23 @@ fun StatusDashboardScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 contentPadding = PaddingValues(vertical = 2.dp)
                             ) {
+                                if (pinnedServiceIds.isNotEmpty()) {
+                                    item(key = "chip_pinned") {
+                                        FilterChip(
+                                            selected = state.pinnedOnly,
+                                            onClick = onTogglePinnedOnly,
+                                            label = { Text("${strings.pinnedOnlyChip} (${pinnedServiceIds.size})") },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Filled.PushPin,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("filter_pinned_only_chip")
+                                        )
+                                    }
+                                }
                                 item(key = "chip_issues") {
                                     FilterChip(
                                         selected = state.issuesOnly,
@@ -263,11 +395,14 @@ fun StatusDashboardScreen(
                             items(filtered, key = { it.id }) { service ->
                                 ServiceStatusCard(
                                     service = service,
+                                    timeframe = state.selectedTimeframe,
+                                    isPinned = service.id in pinnedServiceIds,
                                     latestLocalProbe = latestProbeByServiceId[service.id],
                                     isProbingThis = state.activeProbingServiceId == service.id,
                                     probeProgress = if (state.activeProbingServiceId == service.id) state.activeProbeStep?.fraction else null,
                                     strings = strings,
                                     onClick = { onServiceClick(service.id) },
+                                    onTogglePin = { onTogglePinService(service.id) },
                                     onProbeClick = { onQuickProbeService(service) }
                                 )
                             }
@@ -282,9 +417,135 @@ fun StatusDashboardScreen(
 }
 
 @Composable
+private fun PinnedWatchlistBarCard(
+    pinnedServices: List<MonitoredService>,
+    strings: AppStrings,
+    onOpenService: (String) -> Unit,
+    onProbePinned: () -> Unit,
+    onShareLink: () -> Unit,
+    onImportClick: () -> Unit,
+    onClear: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PushPin,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "${strings.pinnedWatchlistTitle} (${pinnedServices.size})",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onImportClick,
+                        modifier = Modifier.testTag("import_watchlist_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Download,
+                            contentDescription = strings.importWatchlistLink,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    if (pinnedServices.isNotEmpty()) {
+                        IconButton(
+                            onClick = onShareLink,
+                            modifier = Modifier.testTag("share_watchlist_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Share,
+                                contentDescription = strings.shareWatchlistLink,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        TextButton(
+                            onClick = onClear,
+                            modifier = Modifier.testTag("clear_watchlist_button")
+                        ) {
+                            Text(strings.clearWatchlist)
+                        }
+                    }
+                }
+            }
+
+            if (pinnedServices.isEmpty()) {
+                Text(
+                    text = if (strings.isFrench) {
+                        "Épinglez vos services essentiels ou importez un lien eyeeh.ca/?watch=... pour un suivi rapide."
+                    } else {
+                        "Pin critical services below or import an eyeeh.ca/?watch=... link for quick tracking and watchlist-only alerts."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(pinnedServices, key = { "pin_${it.id}" }) { svc ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .clickable { onOpenService(svc.id) }
+                                .testTag("pinned_pill_${svc.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(statusColor(svc.status))
+                                )
+                                Text(
+                                    text = svc.localizedName(strings.isFrench),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+                FilledTonalButton(
+                    onClick = onProbePinned,
+                    modifier = Modifier.testTag("probe_pinned_watchlist_button")
+                ) {
+                    Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("${strings.probePinnedAction} (${pinnedServices.size})")
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DashboardHeroCard(
     snapshot: StatusSnapshot,
     transport: NetworkTransportInfo,
+    useUtcTime: Boolean,
     strings: AppStrings
 ) {
     val palette = LocalStatusPalette.current
@@ -349,7 +610,7 @@ private fun DashboardHeroCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${strings.liveFeedBadge} • ${strings.updatedLabel} ${formatRelativeTime(snapshot.fetchedAtEpochMs, strings.isFrench)}",
+                        text = "${strings.liveFeedBadge} • ${strings.updatedLabel} ${formatClockTimestamp(snapshot.fetchedAtEpochMs, useUtcTime)}",
                         style = MonoSmallStyle,
                         color = Color(0xFFCBD5E1)
                     )
@@ -415,13 +676,28 @@ private fun HeroMetricPill(
 @Composable
 private fun ServiceStatusCard(
     service: MonitoredService,
+    timeframe: HistoryTimeframe,
+    isPinned: Boolean,
     latestLocalProbe: LocalProbeResult?,
     isProbingThis: Boolean,
     probeProgress: Float?,
     strings: AppStrings,
     onClick: () -> Unit,
+    onTogglePin: () -> Unit,
     onProbeClick: () -> Unit
 ) {
+    val activeTicks = if (timeframe == HistoryTimeframe.DAYS_90 && service.ticks90d.isNotEmpty()) {
+        service.ticks90d
+    } else {
+        service.ticks24h
+    }
+    val activeUptime = if (timeframe == HistoryTimeframe.DAYS_90) {
+        service.uptime90dPct ?: service.uptime24hPct
+    } else {
+        service.uptime24hPct
+    }
+    val maxBars = if (timeframe == HistoryTimeframe.DAYS_90) 90 else 24
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -438,7 +714,7 @@ private fun ServiceStatusCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
@@ -456,13 +732,24 @@ private fun ServiceStatusCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                IconButton(
+                    onClick = onTogglePin,
+                    modifier = Modifier.testTag("pin_service_${service.id}")
+                ) {
+                    Icon(
+                        imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                        contentDescription = if (isPinned) strings.unpinServiceDesc else strings.pinServiceDesc,
+                        tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
                 StatusBadgePill(status = service.status, strings = strings)
             }
 
             UptimeTicksSparkbar(
-                ticks = service.ticks24h,
-                fallbackStatus = service.status
+                ticks = activeTicks,
+                fallbackStatus = service.status,
+                maxBars = maxBars
             )
 
             Row(
@@ -481,9 +768,9 @@ private fun ServiceStatusCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    service.uptime24hPct?.let { pct ->
+                    activeUptime?.let { pct ->
                         Text(
-                            text = String.format("%.2f%%", pct),
+                            text = "${if (timeframe == HistoryTimeframe.DAYS_90) "90d" else "24h"} ${String.format("%.2f%%", pct)}",
                             style = MonoSmallStyle,
                             color = statusColor(service.status)
                         )

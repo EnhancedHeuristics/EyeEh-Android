@@ -140,6 +140,19 @@ class EyeEhRepository(
         return incidents to breaches
     }
 
+    suspend fun fetchRawEndpointPayload(
+        baseUrl: String,
+        cacheKey: String,
+        path: String
+    ): Result<Pair<String, Long>> {
+        val (entity, _, err) = fetchOrCached(baseUrl, cacheKey, path)
+        return if (entity != null) {
+            Result.success(entity.jsonBody to entity.fetchedAtEpochMs)
+        } else {
+            Result.failure(err ?: IllegalStateException("Unable to fetch $path"))
+        }
+    }
+
     /**
      * Fetches an endpoint using conditional ETag caching.
      * Returns Triple(entityOrNull, isFromOfflineCache, errorOrNull).

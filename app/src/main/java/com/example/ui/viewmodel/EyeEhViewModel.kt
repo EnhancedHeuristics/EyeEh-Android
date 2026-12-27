@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -7,6 +8,7 @@ import com.example.data.model.AppLanguage
 import com.example.data.model.AppThemeMode
 import com.example.data.model.BreachAdvisoryItem
 import com.example.data.model.CanadianNetworkHealth
+import com.example.data.model.HistoryTimeframe
 import com.example.data.model.IncidentItem
 import com.example.data.model.LocalProbeResult
 import com.example.data.model.LocalProbeType
@@ -14,6 +16,7 @@ import com.example.data.model.MonitoredService
 import com.example.data.model.ServiceCategory
 import com.example.data.model.StatusSnapshot
 import com.example.data.model.UserPreferences
+import com.example.data.model.VendorAdvisoryItem
 import com.example.di.AppContainer
 import com.example.probe.CaDnssecLocalCheck
 import com.example.probe.NetworkTransportInfo
@@ -35,25 +38,27 @@ data class DashboardUiState(
     val errorMessage: String? = null,
     val selectedCategory: ServiceCategory? = null,
     val issuesOnly: Boolean = false,
+    val pinnedOnly: Boolean = false,
+    val selectedTimeframe: HistoryTimeframe = HistoryTimeframe.HOURS_24,
     val searchQuery: String = "",
     val activeProbingServiceId: String? = null,
     val activeProbeStep: ProbeProgressStep? = null
 ) {
-    val filteredServices: List<MonitoredService>
-        get() {
-            val all = snapshot?.services.orEmpty()
-            return all.filter { svc ->
-                val matchesCat = selectedCategory == null || svc.category == selectedCategory
-                val matchesIssue = !issuesOnly || svc.status.isIssue
-                val q = searchQuery.trim()
-                val matchesQuery = q.isEmpty() ||
-                    svc.nameEn.contains(q, ignoreCase = true) ||
-                    svc.nameFr.contains(q, ignoreCase = true) ||
-                    svc.id.contains(q, ignoreCase = true) ||
-                    svc.rawCategoryLabel.contains(q, ignoreCase = true)
-                matchesCat && matchesIssue && matchesQuery
-            }
+    fun filteredServices(pinnedIds: Set<String>): List<MonitoredService> {
+        val all = snapshot?.services.orEmpty()
+        return all.filter { svc ->
+            val matchesCat = selectedCategory == null || svc.category == selectedCategory
+            val matchesIssue = !issuesOnly || svc.status.isIssue
+            val matchesPinned = !pinnedOnly || svc.id in pinnedIds
+            val q = searchQuery.trim()
+            val matchesQuery = q.isEmpty() ||
+                svc.nameEn.contains(q, ignoreCase = true) ||
+                svc.nameFr.contains(q, ignoreCase = true) ||
+                svc.id.contains(q, ignoreCase = true) ||
+                svc.rawCategoryLabel.contains(q, ignoreCase = true)
+            matchesCat && matchesIssue && matchesPinned && matchesQuery
         }
+    }
 }
 
 data class NetworkUiState(
@@ -70,10 +75,29 @@ data class AdvisoriesUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val incidents: List<IncidentItem> = emptyList(),
+    val vendorAdvisories: List<VendorAdvisoryItem> = emptyList(),
     val breaches: List<BreachAdvisoryItem> = emptyList(),
+    val breachSearchQuery: String = "",
+    val selectedBreachCategory: String? = null,
     val isFromCache: Boolean = false,
     val errorMessage: String? = null
-)
+) {
+    val filteredBreaches: List<BreachAdvisoryItem>
+        get() = breaches.filter { item ->
+            val q = breachSearchQuery.trim()
+            val matchesQuery = q.isEmpty() ||
+                item.title.contains(q, ignoreCase = true) ||
+                item.organization.contains(q, ignoreCase = true) ||
+                item.source.contains(q, ignoreCase = true) ||
+                item.summary.contains(q, ignoreCase = true)
+            val cat = selectedBreachCategory
+            val matchesCat = cat == null ||
+                item.category.contains(cat, ignoreCase = true) ||
+                item.source.contains(cat, ignoreCase = true) ||
+                item.title.contains(cat, ignoreCase = true)
+            matchesQuery && matchesCat
+        }
+}
 
 data class ProbeLabUiState(
     val targetInput: String = "eyeeh.ca",
@@ -86,6 +110,16 @@ data class ProbeLabUiState(
     val batchCompletedCount: Int = 0,
     val batchTotalCount: Int = 0,
     val statusNotice: String? = null
+)
+
+data class PayloadInspectorState(
+    val isOpen: Boolean = false,
+    val title: String = "",
+    val url: String = "",
+    val isLoading: Boolean = false,
+    val rawPayload: String = "",
+    val fetchedAtMs: Long = 0L,
+    val errorMessage: String? = null
 )
 
 class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
@@ -135,15 +169,20 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
     private val _probeLabState = MutableStateFlow(ProbeLabUiState())
     val probeLabState: StateFlow<ProbeLabUiState> = _probeLabState.asStateFlow()
 
+    private val _inspectorState = MutableStateFlow(PayloadInspectorState())
+    val inspectorState: StateFlow<PayloadInspectorState> = _inspectorState.asStateFlow()
+
     init {
         hydrateFromCacheAndRefresh()
     }
 
     private fun hydrateFromCacheAndRefresh() {
         viewModelScope.launch {
-            // Instant Room cache hydration
             container.repository.getCachedStatusSnapshot()?.let { cached ->
                 _dashboardState.update { it.copy(isLoading = false, snapshot = cached) }
+                if (cached.vendorAdvisories.isNotEmpty()) {
+                    _advisoriesState.update { it.copy(vendorAdvisories = cached.vendorAdvisories) }
+                }
             }
             container.repository.getCachedNetworkHealth()?.let { cachedNet ->
                 _networkState.update { it.copy(isLoading = false, networkHealth = cachedNet) }
@@ -160,7 +199,6 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
 
-            // Live fetch from data.eyeeh.ca
             val baseUrl = container.preferencesRepository.preferencesFlow.first().customBaseUrl
             refreshAll(baseUrlOverride = baseUrl)
         }
@@ -191,6 +229,9 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
                             snapshot = snap,
                             errorMessage = null
                         )
+                    }
+                    if (snap.vendorAdvisories.isNotEmpty()) {
+                        _advisoriesState.update { it.copy(vendorAdvisories = snap.vendorAdvisories) }
                     }
                 },
                 onFailure = { err ->
@@ -250,13 +291,16 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
             }
             container.repository.fetchAdvisoriesAndIncidents(baseUrl).fold(
                 onSuccess = { (incidents, breaches, fromCache) ->
-                    val statusIncidents = _dashboardState.value.snapshot?.activeIncidents.orEmpty()
+                    val statusSnap = _dashboardState.value.snapshot
+                    val statusIncidents = statusSnap?.activeIncidents.orEmpty()
                     val mergedIncidents = (statusIncidents + incidents).distinctBy { it.id }
+                    val vendors = statusSnap?.vendorAdvisories.orEmpty()
                     _advisoriesState.update {
                         it.copy(
                             isLoading = false,
                             isRefreshing = false,
                             incidents = mergedIncidents,
+                            vendorAdvisories = if (vendors.isNotEmpty()) vendors else it.vendorAdvisories,
                             breaches = breaches,
                             isFromCache = fromCache,
                             errorMessage = null
@@ -284,6 +328,14 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
         _dashboardState.update { it.copy(issuesOnly = !it.issuesOnly) }
     }
 
+    fun togglePinnedOnly() {
+        _dashboardState.update { it.copy(pinnedOnly = !it.pinnedOnly) }
+    }
+
+    fun selectTimeframe(timeframe: HistoryTimeframe) {
+        _dashboardState.update { it.copy(selectedTimeframe = timeframe) }
+    }
+
     fun updateSearchQuery(query: String) {
         _dashboardState.update { it.copy(searchQuery = query) }
     }
@@ -292,8 +344,199 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
         _networkState.update { it.copy(asnSearchQuery = query) }
     }
 
+    fun updateBreachSearchQuery(query: String) {
+        _advisoriesState.update { it.copy(breachSearchQuery = query) }
+    }
+
+    fun selectBreachCategory(category: String?) {
+        _advisoriesState.update { it.copy(selectedBreachCategory = category) }
+    }
+
     fun findServiceById(serviceId: String): MonitoredService? =
         _dashboardState.value.snapshot?.services?.firstOrNull { it.id == serviceId }
+
+    // --- Watchlist (eyeeh.ca ?watch= parity) ---
+
+    fun togglePinService(serviceId: String) {
+        viewModelScope.launch {
+            container.preferencesRepository.togglePinnedService(serviceId)
+        }
+    }
+
+    fun clearWatchlist() {
+        viewModelScope.launch {
+            container.preferencesRepository.clearPinnedServices()
+            _dashboardState.update { it.copy(pinnedOnly = false) }
+        }
+    }
+
+    fun buildWatchlistShareUrl(): String {
+        val ids = preferences.value.pinnedServiceIds.sorted()
+        return if (ids.isEmpty()) {
+            UserPreferences.WEB_BASE_URL
+        } else {
+            "${UserPreferences.WEB_BASE_URL}/?watch=${ids.joinToString(",")}"
+        }
+    }
+
+    fun importWatchlistFromInput(rawInput: String): Int {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return 0
+        val extracted = runCatching {
+            if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
+                val uri = Uri.parse(trimmed)
+                uri.getQueryParameter("watch")
+                    ?: uri.getQueryParameter("watchlist")
+                    ?: uri.getQueryParameter("pin")
+                    ?: ""
+            } else {
+                trimmed.substringAfter("watch=", trimmed)
+            }
+        }.getOrDefault(trimmed)
+
+        val ids = extracted.split(",", " ", ";")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .toSet()
+
+        if (ids.isEmpty()) return 0
+        viewModelScope.launch {
+            val merged = preferences.value.pinnedServiceIds + ids
+            container.preferencesRepository.setPinnedServices(merged)
+        }
+        return ids.size
+    }
+
+    fun probePinnedWatchlist() {
+        val pinnedIds = preferences.value.pinnedServiceIds
+        val targets = _dashboardState.value.snapshot?.services.orEmpty()
+            .filter { it.id in pinnedIds }
+        if (targets.isEmpty() || _probeLabState.value.isRunningBatch) return
+        viewModelScope.launch {
+            _probeLabState.update {
+                it.copy(
+                    isRunningBatch = true,
+                    batchCompletedCount = 0,
+                    batchTotalCount = targets.size
+                )
+            }
+            targets.forEachIndexed { idx, svc ->
+                _dashboardState.update {
+                    it.copy(
+                        activeProbingServiceId = svc.id,
+                        activeProbeStep = ProbeProgressStep("Probing ${svc.nameEn}", 0.5f)
+                    )
+                }
+                val result = container.probeEngine.probeService(svc, LocalProbeType.FULL_SUITE)
+                container.repository.saveProbeResult(result)
+                _probeLabState.update {
+                    it.copy(batchCompletedCount = idx + 1, latestResult = result)
+                }
+            }
+            _dashboardState.update { it.copy(activeProbingServiceId = null, activeProbeStep = null) }
+            _probeLabState.update { it.copy(isRunningBatch = false) }
+        }
+    }
+
+    fun probeSectorLocally(category: ServiceCategory) {
+        val targets = _dashboardState.value.snapshot?.services.orEmpty()
+            .filter { it.category == category }
+        if (targets.isEmpty() || _probeLabState.value.isRunningBatch) return
+        viewModelScope.launch {
+            _probeLabState.update {
+                it.copy(
+                    isRunningBatch = true,
+                    batchCompletedCount = 0,
+                    batchTotalCount = targets.size
+                )
+            }
+            targets.forEachIndexed { idx, svc ->
+                _dashboardState.update {
+                    it.copy(
+                        activeProbingServiceId = svc.id,
+                        activeProbeStep = ProbeProgressStep("Probing ${svc.nameEn}", (idx + 1).toFloat() / targets.size)
+                    )
+                }
+                val result = container.probeEngine.probeService(svc, LocalProbeType.FULL_SUITE)
+                container.repository.saveProbeResult(result)
+                _probeLabState.update {
+                    it.copy(batchCompletedCount = idx + 1, latestResult = result)
+                }
+            }
+            _dashboardState.update { it.copy(activeProbingServiceId = null, activeProbeStep = null) }
+            _probeLabState.update { it.copy(isRunningBatch = false) }
+        }
+    }
+
+    fun probeHostDirect(label: String, hostOrUrl: String) {
+        if (_probeLabState.value.isRunningProbe) return
+        viewModelScope.launch {
+            _probeLabState.update {
+                it.copy(
+                    targetInput = hostOrUrl,
+                    isRunningProbe = true,
+                    progressStep = ProbeProgressStep("Probing $label...", 0.25f)
+                )
+            }
+            val result = container.probeEngine.runProbe(
+                serviceName = label,
+                probeType = LocalProbeType.FULL_SUITE,
+                rawTarget = hostOrUrl,
+                onProgress = { step ->
+                    _probeLabState.update { it.copy(progressStep = step) }
+                }
+            )
+            container.repository.saveProbeResult(result)
+            _probeLabState.update {
+                it.copy(
+                    isRunningProbe = false,
+                    progressStep = null,
+                    latestResult = result
+                )
+            }
+        }
+    }
+
+    // --- Live Payload Inspector (JSON & RSS/Atom feeds parity) ---
+
+    fun inspectEndpoint(title: String, cacheKey: String, path: String) {
+        val baseUrl = preferences.value.customBaseUrl.trimEnd('/')
+        val fullUrl = "$baseUrl$path"
+        viewModelScope.launch {
+            _inspectorState.value = PayloadInspectorState(
+                isOpen = true,
+                title = title,
+                url = fullUrl,
+                isLoading = true
+            )
+            container.repository.fetchRawEndpointPayload(baseUrl, cacheKey, path).fold(
+                onSuccess = { (body, fetchedMs) ->
+                    _inspectorState.update {
+                        it.copy(
+                            isLoading = false,
+                            rawPayload = body,
+                            fetchedAtMs = fetchedMs,
+                            errorMessage = null
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _inspectorState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = err.message ?: "Fetch failed"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun dismissInspector() {
+        _inspectorState.update { it.copy(isOpen = false) }
+    }
+
+    // --- Local Probes ---
 
     fun probeServiceLocally(
         service: MonitoredService,
@@ -341,7 +584,6 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
         if (target.isEmpty() || state.isRunningProbe) return
         val port = state.portInput.toIntOrNull()?.coerceIn(1, 65535) ?: 443
 
-        // Match against EyeEh monitored service if host overlaps for side-by-side comparison
         val matchedService = _dashboardState.value.snapshot?.services?.firstOrNull { svc ->
             svc.probeHost != null && target.contains(svc.probeHost, ignoreCase = true)
         }
@@ -447,9 +689,7 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun deleteProbeRecord(id: Long) {
-        viewModelScope.launch {
-            container.repository.deleteProbeRecord(id)
-        }
+        viewModelScope.launch { container.repository.deleteProbeRecord(id) }
     }
 
     fun clearProbeHistory() {
@@ -460,10 +700,10 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun clearOfflineCache() {
-        viewModelScope.launch {
-            container.repository.clearCache()
-        }
+        viewModelScope.launch { container.repository.clearCache() }
     }
+
+    // --- Settings ---
 
     fun toggleLanguage() {
         val next = if (preferences.value.language == AppLanguage.EN) AppLanguage.FR else AppLanguage.EN
@@ -471,15 +711,15 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setLanguage(language: AppLanguage) {
-        viewModelScope.launch {
-            container.preferencesRepository.setLanguage(language)
-        }
+        viewModelScope.launch { container.preferencesRepository.setLanguage(language) }
     }
 
     fun setThemeMode(mode: AppThemeMode) {
-        viewModelScope.launch {
-            container.preferencesRepository.setThemeMode(mode)
-        }
+        viewModelScope.launch { container.preferencesRepository.setThemeMode(mode) }
+    }
+
+    fun setUseUtcTime(useUtc: Boolean) {
+        viewModelScope.launch { container.preferencesRepository.setUseUtcTime(useUtc) }
     }
 
     fun setAlertsEnabled(enabled: Boolean) {
@@ -502,9 +742,11 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setNotifyOnDegraded(notify: Boolean) {
-        viewModelScope.launch {
-            container.preferencesRepository.setNotifyOnDegraded(notify)
-        }
+        viewModelScope.launch { container.preferencesRepository.setNotifyOnDegraded(notify) }
+    }
+
+    fun setAlertsWatchlistOnly(watchlistOnly: Boolean) {
+        viewModelScope.launch { container.preferencesRepository.setAlertsWatchlistOnly(watchlistOnly) }
     }
 
     fun setCustomBaseUrl(url: String) {

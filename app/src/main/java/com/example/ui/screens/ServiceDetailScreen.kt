@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -35,6 +36,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -48,9 +52,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.model.HistoryTimeframe
 import com.example.data.model.LocalProbeResult
 import com.example.data.model.LocalProbeType
 import com.example.data.model.MonitoredService
+import com.example.data.model.TickEntry
 import com.example.i18n.AppStrings
 import com.example.probe.ProbeProgressStep
 import com.example.ui.components.ComparisonVerdictCard
@@ -66,16 +72,20 @@ import com.example.ui.theme.MonoSmallStyle
 @Composable
 fun ServiceDetailScreen(
     service: MonitoredService?,
+    isPinned: Boolean,
     serviceProbeHistory: List<LocalProbeResult>,
     isProbing: Boolean,
     probeStep: ProbeProgressStep?,
     strings: AppStrings,
     onBack: () -> Unit,
+    onTogglePin: (String) -> Unit,
     onRunLocalProbe: (MonitoredService, LocalProbeType) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var selectedProbeType by remember { mutableStateOf(LocalProbeType.FULL_SUITE) }
+    var timeframe by remember { mutableStateOf(HistoryTimeframe.HOURS_24) }
+    var inspectedTick by remember(timeframe) { mutableStateOf<Pair<Int, TickEntry>?>(null) }
 
     Scaffold(
         topBar = {
@@ -95,6 +105,20 @@ fun ServiceDetailScreen(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back"
                         )
+                    }
+                },
+                actions = {
+                    if (service != null) {
+                        IconButton(
+                            onClick = { onTogglePin(service.id) },
+                            modifier = Modifier.testTag("detail_pin_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                contentDescription = if (isPinned) strings.unpinServiceDesc else strings.pinServiceDesc,
+                                tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             )
@@ -117,6 +141,11 @@ fun ServiceDetailScreen(
         }
 
         val latestProbe = serviceProbeHistory.firstOrNull()
+        val activeTicks = if (timeframe == HistoryTimeframe.DAYS_90 && service.ticks90d.isNotEmpty()) {
+            service.ticks90d
+        } else {
+            service.ticks24h
+        }
 
         Box(
             modifier = Modifier
@@ -184,10 +213,62 @@ fun ServiceDetailScreen(
                                 )
                             }
 
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = strings.tapTickHint,
+                                    style = MonoSmallStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                SingleChoiceSegmentedButtonRow {
+                                    SegmentedButton(
+                                        selected = timeframe == HistoryTimeframe.HOURS_24,
+                                        onClick = { timeframe = HistoryTimeframe.HOURS_24 },
+                                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                                        modifier = Modifier.testTag("detail_timeframe_24h")
+                                    ) { Text(strings.timeframe24h) }
+                                    SegmentedButton(
+                                        selected = timeframe == HistoryTimeframe.DAYS_90,
+                                        onClick = { timeframe = HistoryTimeframe.DAYS_90 },
+                                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                                        modifier = Modifier.testTag("detail_timeframe_90d")
+                                    ) { Text(strings.timeframe90d) }
+                                }
+                            }
+
                             UptimeTicksSparkbar(
-                                ticks = service.ticks24h,
-                                fallbackStatus = service.status
+                                ticks = activeTicks,
+                                fallbackStatus = service.status,
+                                maxBars = if (timeframe == HistoryTimeframe.DAYS_90) 90 else 24,
+                                selectedIndex = inspectedTick?.first,
+                                onTickSelected = { idx, entry -> inspectedTick = idx to entry }
                             )
+
+                            inspectedTick?.let { (_, tick) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "UTC: ${tick.timestamp}",
+                                        style = MonoSmallStyle,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = buildString {
+                                            append(strings.statusLabel(tick.status))
+                                            tick.latencyMs?.let { append(" • ${it}ms") }
+                                        },
+                                        style = MonoSmallStyle,
+                                        color = statusColor(tick.status),
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
 
                             service.probeTargetUrl?.let { target ->
                                 Text(
