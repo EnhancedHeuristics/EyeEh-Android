@@ -552,9 +552,12 @@ class EyeEhViewModel(private val container: AppContainer) : ViewModel() {
             }
         }.getOrDefault(trimmed)
 
+        val safeIdRegex = Regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
         val ids = extracted.split(",", " ", ";")
             .map { it.trim() }
-            .filter { it.isNotBlank() }
+            .filter { safeIdRegex.matches(it) }
+            .distinct()
+            .take(64)
             .toSet()
 
         if (ids.isEmpty()) return 0

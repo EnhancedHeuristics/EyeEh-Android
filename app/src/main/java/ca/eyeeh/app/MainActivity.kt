@@ -50,8 +50,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun extractWatchlistLink(intent: Intent?): String? {
-        val data = intent?.data ?: return null
-        return if (data.host.equals("eyeeh.ca", ignoreCase = true) && !data.getQueryParameter("watch").isNullOrBlank()) {
+        if (intent?.action != Intent.ACTION_VIEW) return null
+        val data = intent.data ?: return null
+        val isHttpsRoot = data.scheme.equals("https", ignoreCase = true) &&
+            data.host.equals("eyeeh.ca", ignoreCase = true) &&
+            (data.path.isNullOrEmpty() || data.path == "/")
+        return if (isHttpsRoot && !data.getQueryParameter("watch").isNullOrBlank()) {
             data.toString()
         } else {
             null
