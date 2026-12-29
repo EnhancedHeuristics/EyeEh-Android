@@ -27,6 +27,24 @@ import org.json.JSONObject
  */
 object EyeEhPagesJsonParser {
 
+    private fun parseFrameworkLabels(arr: JSONArray?): List<String> {
+        if (arr == null) return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                when (val item = arr.opt(i)) {
+                    is JSONObject -> {
+                        val label = item.optStringAny("code", "short_name", "name_en", "name", "title")
+                        if (!label.isNullOrBlank()) add(label)
+                    }
+                    is String -> {
+                        val s = item.trim()
+                        if (s.isNotBlank()) add(s)
+                    }
+                }
+            }
+        }
+    }
+
     fun parseSectors(rawJson: String?): List<SectorEdition> {
         if (rawJson.isNullOrBlank()) return emptyList()
         return runCatching {
@@ -79,7 +97,7 @@ object EyeEhPagesJsonParser {
                             latencyBudgetMs = reg?.optIntAny("latency_budget_ms"),
                             regulatorySummaryEn = reg?.optStringAny("summary_en") ?: "",
                             regulatorySummaryFr = reg?.optStringAny("summary_fr") ?: "",
-                            frameworks = reg?.optStringList("frameworks").orEmpty(),
+                            frameworks = parseFrameworkLabels(reg?.optJSONArray("frameworks")),
                             criticalSlugs = tiers?.optStringList("critical").orEmpty(),
                             highSlugs = tiers?.optStringList("high").orEmpty(),
                             supportingSlugs = tiers?.optStringList("supporting").orEmpty(),

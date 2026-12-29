@@ -272,7 +272,7 @@ class EyeEhJsonParserTest {
                   "name_en": "Banking & Payments",
                   "name_fr": "Banques et paiements",
                   "tagline_en": "OSFI B-13 & Interac resilience",
-                  "regulatory": {"sla_target_pct": 99.99, "latency_budget_ms": 150, "frameworks": ["OSFI B-13", "PIPEDA"]},
+                  "regulatory": {"sla_target_pct": 99.99, "latency_budget_ms": 150, "frameworks": [{"code": "OSFI B-13", "name_en": "Technology and Cyber Risk Management"}, "PIPEDA"]},
                   "service_tiers": {"critical": ["interac-etransfer"], "high": ["microsoft-365"]},
                   "knowledgebase": {"url": "/knowledge/banking/", "title_en": "Banking Playbook"}
                 }
