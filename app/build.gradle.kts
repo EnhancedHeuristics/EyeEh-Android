@@ -31,7 +31,7 @@ val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
 
 android {
   namespace = "ca.eyeeh.app"
-  compileSdk { version = release(37) { minorApiLevel = 0 } }
+  compileSdk { version = release(37) { minorApiLevel = 2 } }
 
   defaultConfig {
     applicationId = "ca.eyeeh.app"

@@ -13,6 +13,11 @@ updates:
         patterns:
           - "org.jetbrains.kotlin*"
           - "org.jetbrains.kotlinx*"
+    ignore:
+      # CodeQL CLI 2.27.7 Kotlin extractor currently supports Kotlin < 2.4.30.
+      # Remove this hold once github/codeql-action ships Kotlin 2.5.x support.
+      - dependency-name: "org.jetbrains.kotlin*"
+        versions: [">=2.5.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
