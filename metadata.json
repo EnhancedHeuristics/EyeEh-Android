@@ -1,6 +1,0 @@
-{
-  "name": "EyeEh",
-  "description": "Canadian business service status monitor, BGP & .ca DNSSEC telemetry, advisories, and native on-device HTTPS/OIDC/DNS/TCP local probes.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

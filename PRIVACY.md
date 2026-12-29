@@ -1,8 +1,8 @@
 # EyeEh Android — Privacy Policy
 
-**Effective Date / Last Updated:** December 27, 2026  
-**Canonical Live URL:** [https://eyeeh.ca/privacy/](https://eyeeh.ca/privacy/) *(covers both the EyeEh website and this Android app in English and French)*  
-**Application ID:** `com.aistudio.eyeeh.krmxqv`  
+**Effective Date / Last Updated:** December 29, 2026
+**Canonical Live URL:** [https://eyeeh.ca/privacy/](https://eyeeh.ca/privacy/) *(covers both the EyeEh website and this Android app in English and French)*
+**Application ID:** `ca.eyeeh.app`
 **Operator:** TitanHold (Andrew Paolucci, Canada)
 
 ## Summary (Google Play Data Safety)
@@ -22,7 +22,7 @@ The **EyeEh** Android application collects and shares **zero personal user data*
 
 | Permission | Requirement | Purpose |
 | :--- | :--- | :--- |
-| `INTERNET` | Required at install | Fetches public read-only JSON/SVG status feeds and runs user-initiated HTTPS, DNS/DoH, OIDC, and TCP diagnostic probes. |
+| `INTERNET` | Required at install | Fetches public read-only HTTPS JSON/SVG status feeds and runs user-initiated HTTPS, DNS/DoH, OIDC, and TCP diagnostic probes. |
 | `ACCESS_NETWORK_STATE` | Required at install | Detects connectivity, transport type (Wi-Fi, Cellular, Ethernet, VPN), and metered status locally on-device to label probes and avoid unnecessary background checks. |
 | `POST_NOTIFICATIONS` | Optional runtime (Android 13+) | Requested only if the user enables background outage alerts in Settings. Notifications are generated strictly locally on-device without push servers or FCM tokens. |
 
@@ -30,19 +30,19 @@ The **EyeEh** Android application collects and shares **zero personal user data*
 
 All user preferences and cached telemetry stay locally on your device:
 
-- **Jetpack DataStore (`eyeeh_prefs`):** Stores selected language (EN/FR), theme mode (System/Light/Dark), UTC/local time display preference, alert toggle and polling interval, Canadian region notice toggle, pinned service IDs, and optional custom BYOS base URL.
+- **Jetpack DataStore (`eyeeh_prefs`):** Stores selected language (EN/FR), theme mode (System/Light/Dark), UTC/local time display preference, alert toggle and polling interval, Canadian region notice toggle, pinned service IDs, and optional custom HTTPS BYOS base URL.
 - **Room SQLite Database (`eyeeh_local.db`):** Stores cached public JSON responses with ETags for offline viewing and user-initiated local probe history.
-- **Android OS Auto Backup:** Standard Android backup (`android:allowBackup="true"`) is governed solely by your Android system backup settings and Google account controls. EyeEh does not receive or access those backups.
+- **Android OS Backup Exclusions:** `backup_rules.xml` and `data_extraction_rules.xml` explicitly **exclude** `eyeeh_local.db` (cached feeds and local probe logs) from Android cloud backups and device-to-device transfers. Only lightweight app preferences (`eyeeh_prefs`) remain eligible for standard Android OS Auto Backup governed solely by your device and Google account controls; EyeEh never receives or accesses those backups.
 
 ## Transparent Network Connections
 
-The app performs only the following outbound HTTPS/DNS/TCP connections:
+The app enforces HTTPS (`cleartextTrafficPermitted="false"`) across all HTTP clients and performs only the following outbound connections:
 
-1. **Public status & static datasets:** Fetches read-only JSON and SVG assets from `https://data.eyeeh.ca` (or a custom BYOS URL configured by the user) and `https://eyeeh.ca/assets/data/...` (with automatic fallback to the public GitHub repository mirror at `https://raw.githubusercontent.com/TitanHold/EyeEh/main/site/assets/data/...`).
+1. **Public status & static datasets:** Fetches read-only JSON and SVG assets from `https://data.eyeeh.ca` (or a custom HTTPS BYOS URL configured by the user) and `https://eyeeh.ca/assets/data/...` (with automatic fallback to the public GitHub repository mirror at `https://raw.githubusercontent.com/TitanHold/EyeEh/main/site/assets/data/...`). If `data.eyeeh.ca` is unreachable on first launch (for example, outside Canada where EyeEh's Canada-only edge policy applies, or offline), the app displays a clearly labeled bundled Canadian preview snapshot while keeping all on-device Probe Lab diagnostics live.
 2. **Optional zero-permission Canadian Region Check:** Queries Cloudflare's edge trace (`https://eyeeh.ca/cdn-cgi/trace`, fallback `https://1.1.1.1/cdn-cgi/trace`) for coarse country (`loc`) and edge PoP (`colo`), supplemented locally by zero-permission telephony country ISO, locale, and timezone signals. Evaluated purely in memory on-device, never transmitted back to EyeEh servers, toggleable off in Settings, and automatically exempted in Google Play Pre-Launch Report and automated test environments.
 3. **User-initiated Local Probes (Probe Lab):** Connects directly from your device to the selected service or custom target host using System DNS, DNS-over-HTTPS (`https://cloudflare-dns.com/dns-query`, fallback `https://dns.google/resolve`), TCP sockets, and HTTPS/TLS/OIDC requests. Results remain on-device unless you explicitly copy or share a formatted report using Android's clipboard or share sheet.
 4. **Optional Background Outage Alerts:** Android `WorkManager` fetches public `/v1/status.json` locally on your chosen schedule (15 minutes to 6 hours) and posts local notifications on status transitions. No Firebase Cloud Messaging (FCM) token or remote push server is used.
-5. **Deep Links (App Links):** Links matching `https://eyeeh.ca/?watch=...` are parsed locally on-device solely to import pinned service watchlists.
+5. **Deep Links (App Links):** Links matching `https://eyeeh.ca/?watch=...` (root path `/`) are parsed locally on-device solely to import pinned service watchlists.
 
 ## Data Deletion & Your Rights
 

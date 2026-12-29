@@ -1,9 +1,9 @@
 # EyeEh Android
 
-> [!WARNING]
-> **Status: Pre-Release (v3.0, Active Development).** `EyeEh-Android` is the companion Android application for [EyeEh](https://eyeeh.ca) ([`TitanHold/EyeEh`](https://github.com/TitanHold/EyeEh)), prepared for Google Play release.
+> [!NOTE]
+> **Status: Release Candidate (`v1.0.0`, `ca.eyeeh.app`).** `TitanHold/EyeEh-Android` is the official companion Android application for [EyeEh](https://eyeeh.ca) ([`TitanHold/EyeEh`](https://github.com/TitanHold/EyeEh)), prepared for Google Play release. *(Migrated from the archived prototype repository `adpaolucci/EyeEh-Android`.)*
 
-**EyeEh Android** (`com.aistudio.eyeeh.krmxqv`) brings independent Canadian business service status monitoring, ISP BGP/DNSSEC telemetry, breach advisories, sector editions, and **on-device diagnostic probes** directly to Android phones and tablets — with **zero user accounts**, **zero tracking cookies**, **zero advertising SDKs**, and **zero GPS/location permissions**.
+**EyeEh Android** (`ca.eyeeh.app`) brings independent Canadian business service status monitoring, ISP BGP/DNSSEC telemetry, breach advisories, sector editions, and **on-device diagnostic probes** directly to Android phones and tablets — with **zero user accounts**, **zero tracking cookies**, **zero advertising SDKs**, and **zero GPS/location permissions**.
 
 - **Website:** [https://eyeeh.ca](https://eyeeh.ca)
 - **Privacy Policy (Website & App):** [https://eyeeh.ca/privacy/](https://eyeeh.ca/privacy/) · [`PRIVACY.md`](PRIVACY.md)
@@ -13,30 +13,32 @@
 
 ## Key Features
 
-- **Live Canadian Service Status:** Tracks the 33 monitored Canadian business services from `https://data.eyeeh.ca/v1/status.json` with 24h/90d history, incidents, vendor advisories, pinned watchlists, and offline Room cache.
-- **Canadian Sector Editions & Knowledgebase:** Browse all 10 Canadian industry sector editions, regulated-industry IT playbooks, Canadian business registries, and funding reference datasets.
-- **Canadian Network & `.ca` DNSSEC Health:** View ISP & backbone ASN telemetry (RIPEstat, RIPE Atlas, Georgia Tech IODA, PeeringDB), IXPs, and `.ca` DNSSEC status.
+- **Live Canadian Service Status:** Tracks the 33 monitored Canadian business services from `https://data.eyeeh.ca/v1/status.json` with 24h/90d history, incidents, vendor advisories, pinned watchlists, offline Room cache, and a clearly labeled bundled regional-preview fallback if accessed outside Canada or offline on first launch.
+- **Canadian Sector Editions & Knowledgebase:** Browse all 10 Canadian industry sector editions, all 13 provinces and territories, regulated-industry IT playbooks, Canadian business registries, and funding reference datasets.
+- **Canadian Network & `.ca` DNSSEC Health:** View 40+ ISP & backbone ASN telemetry (RIPEstat, RIPE Atlas, Georgia Tech IODA, PeeringDB), IXPs, and `.ca` DNSSEC status.
 - **Physical Infrastructure Atlas:** Explore Canadian data centres, carrier hotels, submarine/long-haul fibre, satellite/ground stations, and provincial/territorial power-grid profiles.
 - **Entity Impact & Legal Intelligence Hub:** Browse Canadian entity impact metadata and court/tribunal/CanLII/LEGISinfo metadata-only feeds (zero full-text judgment mirroring).
 - **Canadian Breaches & Cyber Advisories:** Search and filter Canadian breach records, ransomware claims, CCCS/OPC/OIPC alerts, and CISA KEV items.
 - **Native On-Device Probe Lab:** Execute real **System DNS**, **DoH DNSSEC** (`cloudflare-dns.com` / fallback `dns.google`), **3-sample TCP RTT**, and **HTTPS/TLS/OIDC** probes directly from your device and compare local reachability against EyeEh's backend snapshot.
 - **Optional Local Outage Alerts:** Periodic background checks via Android `WorkManager` (15m, 30m, 1h, or 6h intervals) with optional watchlist-only filtering and local Android notifications — no push server or FCM token required.
-- **BYOS Custom Endpoint Support:** Point the app to a self-hosted EyeEh-compatible fork base URL in Settings.
-- **Deep Link Watchlist Import:** Opens `https://eyeeh.ca/?watch=...` links directly to import pinned service watchlists (with `android:autoVerify="true"`).
-- **Bilingual & Accessible UI:** Complete **English (CA)** / **Français (CA)** localization, Material 3 **System / Light / Dark** themes, and UTC/local time display toggle.
+- **BYOS Custom Endpoint Support:** Point the app to a self-hosted EyeEh-compatible HTTPS fork base URL in Settings.
+- **Deep Link Watchlist Import:** Opens root-scoped `https://eyeeh.ca/?watch=...` links directly to import pinned service watchlists (`android:autoVerify="true"`, scoped strictly to `android:path="/"` so `/privacy/` and other web pages always open in the browser).
+- **Bilingual & Accessible UI:** Complete **English (CA)** / **Français (CA)** localization (including Android 13+ system per-app language config), Material 3 **System / Light / Dark** themes, monochrome Material You themed icon, and UTC/local time display toggle.
 
 ## Technical Overview
 
 | Property | Value |
 | :--- | :--- |
-| Application ID | `com.aistudio.eyeeh.krmxqv` |
-| Current Version | `3.0` (`versionCode = 3`) |
-| Android SDK | `minSdk = 24`, `targetSdk = 37` |
+| Application ID / Namespace | `ca.eyeeh.app` |
+| Current Release | `1.0.0` (`versionCode = 1`) |
+| Android SDK | `minSdk = 24`, `compileSdk = 37`, `targetSdk = 37` |
 | Language & UI | Kotlin `2.4.21`, Jetpack Compose (BOM `2026.06.01`), Material 3 |
-| Local Storage | Room (`eyeeh_local.db`), Jetpack DataStore (`eyeeh_prefs`) |
-| Networking & Background | OkHttp `4.10.0`, WorkManager `2.10.1`, Kotlinx Serialization JSON `1.8.1` |
+| Local Storage | Room (`eyeeh_local.db`, excluded from cloud backup), Jetpack DataStore (`eyeeh_prefs`) |
+| Networking & Background | OkHttp `4.12.0` (HTTPS-only via `network_security_config.xml`), WorkManager `2.10.1`, Kotlinx Serialization JSON `1.8.1` |
 | Images | Coil Compose `2.7.0` |
-| Privacy & Ads SDKs | **None** (Firebase, Play Services Location, Camera, and Credentials dependencies are unused/commented out) |
+| Release Optimization | R8 minification + resource shrinking + full native debug symbols (`mapping.txt` & symbols for Play Console) |
+| Privacy & Ads SDKs | **None** (zero Firebase, zero Play Services, zero analytics/crash SDKs, zero ad SDKs) |
+| Git Format | **64-character SHA-256 Git object format** (`Git 2.41+`) |
 
 ## Permissions & Privacy Summary
 
@@ -44,7 +46,7 @@ EyeEh Android collects and shares **zero personal user data**. See [`PRIVACY.md`
 
 | Permission | Type | Purpose |
 | :--- | :--- | :--- |
-| `INTERNET` | Install-time | Fetches public read-only JSON/SVG feeds and executes user-initiated HTTPS/DNS/DoH/OIDC/TCP probes. |
+| `INTERNET` | Install-time | Fetches public read-only HTTPS JSON/SVG feeds and executes user-initiated HTTPS/DNS/DoH/OIDC/TCP probes. |
 | `ACCESS_NETWORK_STATE` | Install-time | Detects online/offline, Wi-Fi/cellular/VPN, and metered status locally to label probes and avoid unnecessary checks. |
 | `POST_NOTIFICATIONS` | Optional runtime (Android 13+) | Requested only if you opt in to background service outage alerts in Settings. |
 
@@ -53,17 +55,25 @@ EyeEh Android collects and shares **zero personal user data**. See [`PRIVACY.md`
 
 ## Building & Testing Locally
 
-1. **Prerequisites:** Android Studio (with JDK 11+ / Android SDK API 37).
-2. **Environment configuration:** `.env.example` provides a placeholder template for the Secrets Gradle plugin. No API keys are required to build or run the app (the `GEMINI_API_KEY` line is commented out by default).
-3. **Build debug APK:**
-   ```bash
-   ./gradlew assembleDebug
-   ```
-4. **Run unit tests (including Robolectric):**
+1. **Prerequisites:** JDK 21+ and Android SDK Platform 37 (`platforms;android-37.0`, `build-tools;37.0.0`).
+2. **Run unit & Robolectric tests:**
    ```bash
    ./gradlew testDebugUnitTest
    ```
-5. **Release signing:** Release builds read `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD` from the environment (defaulting to `my-upload-key.jks` with alias `upload`). Keep keystores and `.env` files out of version control.
+3. **Run Android Lint:**
+   ```bash
+   ./gradlew lintDebug
+   ```
+4. **Build debug APK:**
+   ```bash
+   ./gradlew assembleDebug
+   ```
+5. **Build signed Google Play App Bundle (`.aab`):**
+   Set signing credentials via environment variables (`EYEEH_KEYSTORE_PATH`, `EYEEH_STORE_PASSWORD`, `EYEEH_KEY_ALIAS`, `EYEEH_KEY_PASSWORD`) or in untracked `local.properties` (`signing.storeFile`, `signing.storePassword`, `signing.keyAlias`, `signing.keyPassword`), then run:
+   ```bash
+   ./gradlew bundleRelease
+   ```
+   Output bundle: `app/build/outputs/bundle/release/app-release.aab` (with R8 `mapping.txt` under `app/build/outputs/mapping/release/`). Never commit keystores or `local.properties`.
 
 ## Independence & Non-Affiliation
 
@@ -72,7 +82,7 @@ EyeEh is an independent status and observability project operated by **TitanHold
 ## Contact & Security
 
 - **Privacy Policy:** [https://eyeeh.ca/privacy/](https://eyeeh.ca/privacy/)
-- **Security Advisories:** [GitHub Private Vulnerability Reporting](https://github.com/adpaolucci/EyeEh-Android/security/advisories/new) or `security@titanhold.ca` (see [`SECURITY.md`](SECURITY.md))
+- **Security Advisories:** [GitHub Private Vulnerability Reporting](https://github.com/TitanHold/EyeEh-Android/security/advisories/new) or `security@titanhold.ca` (see [`SECURITY.md`](SECURITY.md))
 - **Direct Messaging:** `+1 (437) 332-1211` via Telegram ([`TitanHoldCA`](https://t.me/TitanHoldCA)) or Signal
 
 ## License

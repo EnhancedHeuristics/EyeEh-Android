@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">EyeEh</string>
+    <string name="notification_channel_outages_name">Alertes d\'interruption de service</string>
+    <string name="notification_channel_outages_desc">Notifications lorsque les services canadiens surveillés se dégradent, subissent une panne ou se rétablissent.</string>
+</resources>
