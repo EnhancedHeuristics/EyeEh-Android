@@ -42,7 +42,7 @@ Because Google Play permanently locks an app's `applicationId` once created, tra
 Personal Google Play Developer accounts created on or after November 13, 2023 must complete a closed test before **Production** unlocks *(Internal testing does not count toward the 14-day clock)*:
 
 1. **Internal Testing (1–2 days, optional sanity pass):**
-   - Upload `app-release.aab` (`versionCode = 1`, `versionName = 1.0.0`).
+   - Upload `app-release.aab` (`versionCode = 2`, `versionName = 1.0.1`).
    - Install on a physical Android phone via the Play Store internal opt-in link.
    - Verify: live `data.eyeeh.ca` load (in Canada), Regional Preview banner (over a non-CA VPN), Probe Lab tests, bilingual EN/FR switching, Privacy Policy link opening in browser (not looping into app), and local outage notification icon (`ic_stat_eyeeh`).
 2. **Closed Testing (Mandatory for Personal Accounts):**
@@ -66,10 +66,12 @@ Personal Google Play Developer accounts created on or after November 13, 2023 mu
 
 **Cloudflare WAF status:** `/.well-known/assetlinks.json` is exempted across `ceh_waf_2`–`ceh_waf_5` on `eyeeh.ca` so Google's Digital Asset Links verifier can fetch it globally.
 
-Once you upload your first `.aab` and opt into **Play App Signing**:
+**Live status:** `site/.well-known/assetlinks.json` is published in `TitanHold/EyeEh` for `ca.eyeeh.app` with the SHA-256 certificate fingerprint (`02:92:27:69:11:F6:8C:A7:B6:5C:C6:61:81:77:7D:63:CA:B1:D0:3D:63:B8:CD:FE:E9:05:F7:72:CB:6E:2B:DD`).
+
+If you ever rotate the Play App Signing certificate:
 
 1. In Play Console, go to **Test and release → Setup → App signing** and copy the **App signing key certificate → SHA-256 certificate fingerprint** (`AA:BB:CC:...`).
-2. Create `site/.well-known/assetlinks.json` in `TitanHold/EyeEh`:
+2. Update `site/.well-known/assetlinks.json` in `TitanHold/EyeEh`:
    ```json
    [
      {
@@ -78,7 +80,7 @@ Once you upload your first `.aab` and opt into **Play App Signing**:
          "namespace": "android_app",
          "package_name": "ca.eyeeh.app",
          "sha256_cert_fingerprints": [
-           "REPLACE_WITH_PLAY_APP_SIGNING_SHA256_FINGERPRINT"
+           "02:92:27:69:11:F6:8C:A7:B6:5C:C6:61:81:77:7D:63:CA:B1:D0:3D:63:B8:CD:FE:E9:05:F7:72:CB:6E:2B:DD"
          ]
        }
      }
@@ -147,14 +149,15 @@ Pre-generated publication assets ready for Play Console upload under `docs/play-
 - **App Icon (512×512 PNG, 32-bit):** [`docs/play-store-assets/play-store-icon-512x512.png`](play-store-assets/play-store-icon-512x512.png)
 - **Feature Graphic (1024×500 PNG):** [`docs/play-store-assets/feature-graphic-1024x500.png`](play-store-assets/feature-graphic-1024x500.png)
 
-**Screenshots to capture on a Pixel / emulator (minimum 2 phone screenshots; recommended 6–8 across phone + 7"/10" tablet):**
-1. **Status Dashboard** (light or dark mode showing 33 Canadian services, 24h sparkbars, and Pinned Watchlist)
-2. **Service Detail & Local vs. Backend Verdict** (with timing waterfall DNS/TCP/TLS/TTFB)
-3. **Canadian Sector Editions** (showing 10 regulated Canadian sectors & SLA targets)
-4. **Network & BGP Atlas** (interactive trans-Canadian IXP map + `.ca` DNSSEC AD=1 results)
-5. **Canadian Breaches, Advisories & Entity/Legal Intel**
-6. **On-Device Probe Lab** (showing live local DNSSEC / OIDC / TCP RTT check)
-7. **Bilingual French (CA) mode** *(for the `fr-CA` store listing!)*
+**Verified screenshots under `docs/play-store-assets/screenshots/` (8 PNGs covering phone EN/FR):**
+- `01-status-dashboard-en.png` — Status Dashboard
+- `02-status-services-list-en.png` — Services list & sparkbars
+- `03-service-detail-local-probe-en.png` — Service Detail & Local Probe comparison
+- `04-sectors-editions-en.png` — Canadian Sector Editions
+- `05-network-bgp-atlas-en.png` — Network & BGP Atlas
+- `06-breaches-intel-en.png` — Canadian Breaches & Intelligence
+- `07-probe-lab-en.png` — On-Device Probe Lab
+- `08-status-dashboard-fr.png` — Bilingual French (CA) mode *(for the `fr-CA` store listing)*
 
 ---
 

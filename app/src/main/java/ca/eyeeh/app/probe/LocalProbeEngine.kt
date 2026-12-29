@@ -22,6 +22,8 @@ import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
 import java.net.URI
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 
 data class ProbeProgressStep(
@@ -301,10 +303,13 @@ class LocalProbeEngine(
     )
 
     private fun queryDoHDnssec(host: String, type: String = "A"): DoHResponse {
-        val endpoints = listOf(
-            "https://cloudflare-dns.com/dns-query?name=$host&type=$type&do=true",
-            "https://dns.google/resolve?name=$host&type=$type&do=1"
-        )
+        val endpoints = buildDoHQueryUrls(host, type)
+            ?: return DoHResponse(
+                adFlag = null,
+                rcode = null,
+                summary = "DoH unavailable",
+                error = "Invalid host or record type"
+            )
         var lastError: String? = null
         for (url in endpoints) {
             val attempt = runCatching {
@@ -410,16 +415,58 @@ class LocalProbeEngine(
         }
     }
 
-    private fun normalizeUrl(raw: String, port: Int): String {
-        val trimmed = raw.trim()
-        if (trimmed.startsWith("https://", ignoreCase = true)) {
-            return trimmed
+    private fun normalizeUrl(raw: String, port: Int): String = Companion.normalizeProbeUrl(raw, port)
+
+    companion object {
+        private val SAFE_DNS_HOST_REGEX = Regex("^[A-Za-z0-9._:\\[\\]-]{1,253}$")
+        private val SAFE_DNS_TYPE_REGEX = Regex("^[A-Z]{1,10}$")
+
+        internal fun buildDoHQueryUrls(host: String, type: String = "A"): List<String>? {
+            val cleanHost = host.trim()
+            val cleanType = type.trim().uppercase()
+            if (cleanHost.isEmpty() || !SAFE_DNS_HOST_REGEX.matches(cleanHost)) return null
+            if (!SAFE_DNS_TYPE_REGEX.matches(cleanType)) return null
+            val encodedHost = URLEncoder.encode(cleanHost, StandardCharsets.UTF_8.name())
+            val encodedType = URLEncoder.encode(cleanType, StandardCharsets.UTF_8.name())
+            return listOf(
+                "https://cloudflare-dns.com/dns-query?name=$encodedHost&type=$encodedType&do=true",
+                "https://dns.google/resolve?name=$encodedHost&type=$encodedType&do=1"
+            )
         }
-        if (trimmed.startsWith("http://", ignoreCase = true)) {
-            return "https://" + trimmed.removePrefix("http://").removePrefix("HTTP://")
+
+        internal fun normalizeProbeUrl(raw: String, port: Int): String {
+            val trimmed = raw.trim()
+            if (trimmed.startsWith("https://", ignoreCase = true)) {
+                return "https://" + trimmed.substring(8)
+            }
+            if (trimmed.startsWith("http://", ignoreCase = true)) {
+                return "https://" + trimmed.substring(7)
+            }
+            // Reject explicit non-HTTP(S) schemes (e.g., javascript:, file:, intent:)
+            val schemeEnd = trimmed.indexOf(':')
+            if (schemeEnd > 0) {
+                val afterColon = trimmed.substring(schemeEnd + 1)
+                val maybeScheme = trimmed.substring(0, schemeEnd)
+                val isPortOnly = afterColon.isNotEmpty() && afterColon.takeWhile { it.isDigit() }.length > 0 &&
+                    (afterColon.length == afterColon.takeWhile { it.isDigit() }.length ||
+                        afterColon[afterColon.takeWhile { it.isDigit() }.length] in charArrayOf('/', '?', '#'))
+                if (!isPortOnly && maybeScheme.all { it.isLetterOrDigit() || it == '+' || it == '-' || it == '.' } &&
+                    !trimmed.startsWith("[")
+                ) {
+                    return "https://invalid.invalid/"
+                }
+            }
+            val splitIdx = trimmed.indexOfFirst { it == '/' || it == '?' || it == '#' }
+            val authority = if (splitIdx >= 0) trimmed.substring(0, splitIdx) else trimmed
+            val suffix = if (splitIdx >= 0) trimmed.substring(splitIdx) else ""
+            val hasExplicitPort = if (authority.startsWith("[")) {
+                authority.contains("]:")
+            } else {
+                authority.contains(':')
+            }
+            val portSuffix = if (hasExplicitPort || port == 443 || port == 80 || port !in 1..65535) "" else ":$port"
+            return "https://$authority$portSuffix$suffix"
         }
-        val portSuffix = if (port == 443 || port == 80) "" else ":$port"
-        return "https://$trimmed$portSuffix"
     }
 
     private fun extractHost(url: String): String? = runCatching {

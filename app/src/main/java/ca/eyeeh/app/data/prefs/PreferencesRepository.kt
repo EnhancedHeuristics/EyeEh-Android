@@ -42,7 +42,7 @@ class PreferencesRepository(private val context: Context) {
             alertsWatchlistOnly = prefs[keyAlertsWatchlistOnly] ?: false,
             regionNoticeEnabled = prefs[keyRegionNoticeEnabled] ?: true,
             pinnedServiceIds = prefs[keyPinnedServices] ?: emptySet(),
-            customBaseUrl = prefs[keyBaseUrl]?.takeIf { it.isNotBlank() } ?: UserPreferences.DEFAULT_BASE_URL
+            customBaseUrl = SafeUriOpener.normalizeValidBaseUrl(prefs[keyBaseUrl]) ?: UserPreferences.DEFAULT_BASE_URL
         )
     }
 

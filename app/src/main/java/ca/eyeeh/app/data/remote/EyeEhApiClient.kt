@@ -2,6 +2,7 @@ package ca.eyeeh.app.data.remote
 
 import ca.eyeeh.app.BuildConfig
 import ca.eyeeh.app.data.model.UserPreferences
+import ca.eyeeh.app.util.SafeUriOpener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -37,7 +38,8 @@ class EyeEhApiClient(
         path: String,
         cachedEtag: String? = null
     ): Result<RawFetchResult> = withContext(Dispatchers.IO) {
-        val cleanBase = baseUrl.trimEnd('/')
+        val cleanBase = SafeUriOpener.normalizeValidBaseUrl(baseUrl)
+            ?: return@withContext Result.failure(IllegalArgumentException("Base URL must be a valid https:// origin"))
         val cleanPath = if (path.startsWith("/")) path else "/$path"
         fetchAbsoluteUrl("$cleanBase$cleanPath", cachedEtag)
     }

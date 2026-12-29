@@ -885,7 +885,11 @@ object EyeEhJsonParser {
     private fun extractHost(url: String?): String? {
         if (url.isNullOrBlank()) return null
         return runCatching {
-            val normalized = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
+            val normalized = if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
+                url
+            } else {
+                "https://$url"
+            }
             URI(normalized).host?.takeIf { it.isNotBlank() }
         }.getOrNull()
     }

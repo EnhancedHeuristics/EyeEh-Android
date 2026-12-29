@@ -1,7 +1,7 @@
 # EyeEh Android
 
 > [!NOTE]
-> **Status: Release Candidate (`v1.0.0`, `ca.eyeeh.app`).** `TitanHold/EyeEh-Android` is the official companion Android application for [EyeEh](https://eyeeh.ca) ([`TitanHold/EyeEh`](https://github.com/TitanHold/EyeEh)), prepared for Google Play release. *(Migrated from the archived prototype repository `adpaolucci/EyeEh-Android`.)*
+> **Status: Release Candidate (`v1.0.1`, `ca.eyeeh.app`).** `TitanHold/EyeEh-Android` is the official companion Android application for [EyeEh](https://eyeeh.ca) ([`TitanHold/EyeEh`](https://github.com/TitanHold/EyeEh)), prepared for Google Play release. *(Migrated from the archived prototype repository `adpaolucci/EyeEh-Android`.)*
 
 **EyeEh Android** (`ca.eyeeh.app`) brings independent Canadian business service status monitoring, ISP BGP/DNSSEC telemetry, breach advisories, sector editions, and **on-device diagnostic probes** directly to Android phones and tablets — with **zero user accounts**, **zero tracking cookies**, **zero advertising SDKs**, and **zero GPS/location permissions**.
 
@@ -30,11 +30,11 @@
 | Property | Value |
 | :--- | :--- |
 | Application ID / Namespace | `ca.eyeeh.app` |
-| Current Release | `1.0.0` (`versionCode = 1`) |
-| Android SDK | `minSdk = 24`, `compileSdk = 37`, `targetSdk = 37` |
-| Language & UI | Kotlin `2.4.21`, Jetpack Compose (BOM `2026.06.01`), Material 3 |
+| Current Release | `1.0.1` (`versionCode = 2`) |
+| Android SDK | `minSdk = 24`, `compileSdk = 37.2`, `targetSdk = 37` |
+| Language & UI | Kotlin `2.4.21`, Jetpack Compose (BOM `2026.12.00`), Material 3 |
 | Local Storage | Room (`eyeeh_local.db`, excluded from cloud backup), Jetpack DataStore (`eyeeh_prefs`) |
-| Networking & Background | OkHttp `4.12.0` (HTTPS-only via `network_security_config.xml`), WorkManager `2.10.1`, Kotlinx Serialization JSON `1.8.1` |
+| Networking & Background | OkHttp `5.5.1` (HTTPS-only via `network_security_config.xml`), WorkManager `2.12.0`, Kotlinx Serialization JSON `1.13.0` |
 | Images | Coil Compose `2.7.0` |
 | Release Optimization | R8 minification + resource shrinking + full native debug symbols (`mapping.txt` & symbols for Play Console) |
 | Privacy & Ads SDKs | **None** (zero Firebase, zero Play Services, zero analytics/crash SDKs, zero ad SDKs) |

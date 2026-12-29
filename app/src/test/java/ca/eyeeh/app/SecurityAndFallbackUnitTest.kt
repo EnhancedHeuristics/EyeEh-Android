@@ -2,8 +2,11 @@ package ca.eyeeh.app
 
 import ca.eyeeh.app.data.model.ComparisonVerdict
 import ca.eyeeh.app.data.model.ServiceStatus
+import ca.eyeeh.app.data.remote.EyeEhApiClient
 import ca.eyeeh.app.data.remote.EyeEhJsonParser
+import ca.eyeeh.app.probe.LocalProbeEngine
 import ca.eyeeh.app.util.SafeUriOpener
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -125,5 +128,42 @@ class SecurityAndFallbackUnitTest {
         EyeEhJsonParser.parseIncidents(incidentsRaw)
         val breaches = EyeEhJsonParser.parseBreaches(breachesRaw)
         assertTrue("Expected breach advisories in bootstrap snapshot", breaches.isNotEmpty())
+    }
+
+    @Test
+    fun `LocalProbeEngine validates and encodes DoH query parameters and normalizes probe URLs`() {
+        val valid = LocalProbeEngine.buildDoHQueryUrls("eyeeh.ca", "A")
+        assertNotNull(valid)
+        assertEquals(
+            "https://cloudflare-dns.com/dns-query?name=eyeeh.ca&type=A&do=true",
+            valid!![0]
+        )
+        assertEquals(
+            "https://dns.google/resolve?name=eyeeh.ca&type=A&do=1",
+            valid[1]
+        )
+
+        // Reject query/path injection attempts
+        assertNull(LocalProbeEngine.buildDoHQueryUrls("eyeeh.ca&cd=1", "A"))
+        assertNull(LocalProbeEngine.buildDoHQueryUrls("eyeeh.ca/path", "A"))
+        assertNull(LocalProbeEngine.buildDoHQueryUrls("eyeeh.ca?foo=bar", "A"))
+        assertNull(LocalProbeEngine.buildDoHQueryUrls("eyeeh.ca", "A&cd=1"))
+        assertNull(LocalProbeEngine.buildDoHQueryUrls("", "A"))
+
+        // Normalize mixed-case schemes, custom ports with paths, and reject unsafe schemes
+        assertEquals("https://eyeeh.ca/health", LocalProbeEngine.normalizeProbeUrl("Http://eyeeh.ca/health", 443))
+        assertEquals("https://eyeeh.ca:8443/health", LocalProbeEngine.normalizeProbeUrl("eyeeh.ca/health", 8443))
+        assertEquals("https://eyeeh.ca:9443/health", LocalProbeEngine.normalizeProbeUrl("eyeeh.ca:9443/health", 8443))
+        assertEquals("https://[::1]:8443", LocalProbeEngine.normalizeProbeUrl("[::1]:8443", 443))
+        assertEquals("https://invalid.invalid/", LocalProbeEngine.normalizeProbeUrl("javascript:alert(1)", 443))
+        assertEquals("https://invalid.invalid/", LocalProbeEngine.normalizeProbeUrl("file:///etc/passwd", 443))
+    }
+
+    @Test
+    fun `EyeEhApiClient rejects non-HTTPS or credentialed base URLs`() = runBlocking {
+        val client = EyeEhApiClient()
+        assertTrue(client.fetchEndpoint("http://data.eyeeh.ca", "/v1/status.json").isFailure)
+        assertTrue(client.fetchEndpoint("https://user:pass@data.eyeeh.ca", "/v1/status.json").isFailure)
+        assertTrue(client.fetchEndpoint("https://data.eyeeh.ca/?q=1", "/v1/status.json").isFailure)
     }
 }
