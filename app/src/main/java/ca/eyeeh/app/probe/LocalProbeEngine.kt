@@ -85,10 +85,43 @@ class LocalProbeEngine(
         backendStatus: ServiceStatus? = null,
         onProgress: ((ProbeProgressStep) -> Unit)? = null
     ): LocalProbeResult = withContext(Dispatchers.IO) {
-        val normalizedUrl = normalizeUrl(rawTarget, port)
+        val transport = transportMonitor.currentTransport().label
+        val validatedUrl = validateProbeUrl(rawTarget, port)
+        val normalizedUrl = validatedUrl ?: "https://invalid.invalid/"
         val host = extractHost(normalizedUrl) ?: rawTarget.trim()
         val effectivePort = if (port in 1..65535) port else extractPort(normalizedUrl)
-        val transport = transportMonitor.currentTransport().label
+
+        if (validatedUrl == null) {
+            onProgress?.invoke(ProbeProgressStep("Complete", 1f))
+            return@withContext LocalProbeResult(
+                serviceId = serviceId,
+                serviceName = serviceName.ifBlank { rawTarget.trim().ifBlank { "Invalid Target" } },
+                probeType = probeType,
+                targetUrl = normalizedUrl,
+                targetHost = rawTarget.trim(),
+                port = effectivePort,
+                timestampMs = System.currentTimeMillis(),
+                transportType = transport,
+                dnsMs = null,
+                tcpMs = null,
+                tlsMs = null,
+                ttfbMs = null,
+                totalMs = null,
+                httpStatusCode = null,
+                tlsVersion = null,
+                resolvedIps = emptyList(),
+                systemDnsSuccess = false,
+                dohDnssecAd = null,
+                dohAnswerSummary = null,
+                oidcValid = null,
+                oidcIssuer = null,
+                tcpSamplesMs = emptyList(),
+                localStatus = ServiceStatus.MAJOR_OUTAGE,
+                backendStatus = backendStatus,
+                comparisonVerdict = ComparisonVerdict.evaluate(ServiceStatus.MAJOR_OUTAGE, backendStatus),
+                errorMessage = "Invalid target URL or hostname"
+            )
+        }
 
         var dnsMs: Long? = null
         var resolvedIps: List<String> = emptyList()
@@ -434,38 +467,59 @@ class LocalProbeEngine(
             )
         }
 
+        internal fun validateProbeUrl(raw: String, port: Int): String? {
+            val normalized = normalizeProbeUrl(raw, port)
+            val parsed = runCatching { URI(normalized) }.getOrNull() ?: return null
+            val host = parsed.host?.trim().orEmpty()
+            if (host.isEmpty() || host.equals("invalid.invalid", ignoreCase = true)) return null
+            if (!parsed.userInfo.isNullOrEmpty()) return null
+            return normalized
+        }
+
         internal fun normalizeProbeUrl(raw: String, port: Int): String {
             val trimmed = raw.trim()
-            if (trimmed.startsWith("https://", ignoreCase = true)) {
-                return "https://" + trimmed.substring(8)
+            if (trimmed.isEmpty() || trimmed.length > 2048 ||
+                trimmed.any { it.isISOControl() || it.isWhitespace() }
+            ) {
+                return "https://invalid.invalid/"
             }
-            if (trimmed.startsWith("http://", ignoreCase = true)) {
-                return "https://" + trimmed.substring(7)
-            }
-            // Reject explicit non-HTTP(S) schemes (e.g., javascript:, file:, intent:)
-            val schemeEnd = trimmed.indexOf(':')
-            if (schemeEnd > 0) {
-                val afterColon = trimmed.substring(schemeEnd + 1)
-                val maybeScheme = trimmed.substring(0, schemeEnd)
-                val isPortOnly = afterColon.isNotEmpty() && afterColon.takeWhile { it.isDigit() }.length > 0 &&
-                    (afterColon.length == afterColon.takeWhile { it.isDigit() }.length ||
-                        afterColon[afterColon.takeWhile { it.isDigit() }.length] in charArrayOf('/', '?', '#'))
-                if (!isPortOnly && maybeScheme.all { it.isLetterOrDigit() || it == '+' || it == '-' || it == '.' } &&
-                    !trimmed.startsWith("[")
-                ) {
-                    return "https://invalid.invalid/"
+            val candidate = when {
+                trimmed.startsWith("https://", ignoreCase = true) -> "https://" + trimmed.substring(8)
+                trimmed.startsWith("http://", ignoreCase = true) -> "https://" + trimmed.substring(7)
+                else -> {
+                    // Reject explicit non-HTTP(S) schemes (e.g., javascript:, file:, intent:)
+                    val schemeEnd = trimmed.indexOf(':')
+                    if (schemeEnd > 0) {
+                        val afterColon = trimmed.substring(schemeEnd + 1)
+                        val maybeScheme = trimmed.substring(0, schemeEnd)
+                        val digitCount = afterColon.takeWhile { it.isDigit() }.length
+                        val isPortOnly = afterColon.isNotEmpty() && digitCount > 0 &&
+                            (afterColon.length == digitCount ||
+                                afterColon[digitCount] in charArrayOf('/', '?', '#'))
+                        if (!isPortOnly && maybeScheme.all { it.isLetterOrDigit() || it == '+' || it == '-' || it == '.' } &&
+                            !trimmed.startsWith("[")
+                        ) {
+                            return "https://invalid.invalid/"
+                        }
+                    }
+                    val splitIdx = trimmed.indexOfFirst { it == '/' || it == '?' || it == '#' }
+                    val authority = if (splitIdx >= 0) trimmed.substring(0, splitIdx) else trimmed
+                    val suffix = if (splitIdx >= 0) trimmed.substring(splitIdx) else ""
+                    val hasExplicitPort = if (authority.startsWith("[")) {
+                        authority.contains("]:")
+                    } else {
+                        authority.contains(':')
+                    }
+                    val portSuffix = if (hasExplicitPort || port == 443 || port == 80 || port !in 1..65535) "" else ":$port"
+                    "https://$authority$portSuffix$suffix"
                 }
             }
-            val splitIdx = trimmed.indexOfFirst { it == '/' || it == '?' || it == '#' }
-            val authority = if (splitIdx >= 0) trimmed.substring(0, splitIdx) else trimmed
-            val suffix = if (splitIdx >= 0) trimmed.substring(splitIdx) else ""
-            val hasExplicitPort = if (authority.startsWith("[")) {
-                authority.contains("]:")
-            } else {
-                authority.contains(':')
+            val parsed = runCatching { URI(candidate) }.getOrNull() ?: return "https://invalid.invalid/"
+            val host = parsed.host?.trim().orEmpty()
+            if (host.isEmpty() || !parsed.userInfo.isNullOrEmpty()) {
+                return "https://invalid.invalid/"
             }
-            val portSuffix = if (hasExplicitPort || port == 443 || port == 80 || port !in 1..65535) "" else ":$port"
-            return "https://$authority$portSuffix$suffix"
+            return candidate
         }
     }
 

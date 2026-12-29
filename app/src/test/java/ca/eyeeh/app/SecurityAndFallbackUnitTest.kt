@@ -1,10 +1,14 @@
 package ca.eyeeh.app
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import ca.eyeeh.app.data.model.ComparisonVerdict
+import ca.eyeeh.app.data.model.LocalProbeType
 import ca.eyeeh.app.data.model.ServiceStatus
 import ca.eyeeh.app.data.remote.EyeEhApiClient
 import ca.eyeeh.app.data.remote.EyeEhJsonParser
 import ca.eyeeh.app.probe.LocalProbeEngine
+import ca.eyeeh.app.probe.NetworkTransportMonitor
 import ca.eyeeh.app.util.SafeUriOpener
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -150,13 +154,36 @@ class SecurityAndFallbackUnitTest {
         assertNull(LocalProbeEngine.buildDoHQueryUrls("eyeeh.ca", "A&cd=1"))
         assertNull(LocalProbeEngine.buildDoHQueryUrls("", "A"))
 
-        // Normalize mixed-case schemes, custom ports with paths, and reject unsafe schemes
+        // Normalize mixed-case schemes, custom ports with paths, and reject unsafe/credentialed/malformed inputs
         assertEquals("https://eyeeh.ca/health", LocalProbeEngine.normalizeProbeUrl("Http://eyeeh.ca/health", 443))
         assertEquals("https://eyeeh.ca:8443/health", LocalProbeEngine.normalizeProbeUrl("eyeeh.ca/health", 8443))
         assertEquals("https://eyeeh.ca:9443/health", LocalProbeEngine.normalizeProbeUrl("eyeeh.ca:9443/health", 8443))
         assertEquals("https://[::1]:8443", LocalProbeEngine.normalizeProbeUrl("[::1]:8443", 443))
         assertEquals("https://invalid.invalid/", LocalProbeEngine.normalizeProbeUrl("javascript:alert(1)", 443))
         assertEquals("https://invalid.invalid/", LocalProbeEngine.normalizeProbeUrl("file:///etc/passwd", 443))
+        assertEquals("https://invalid.invalid/", LocalProbeEngine.normalizeProbeUrl("https://user:pass@eyeeh.ca/", 443))
+        assertEquals("https://invalid.invalid/", LocalProbeEngine.normalizeProbeUrl("https://eyeeh.ca/path with spaces", 443))
+        assertEquals("https://invalid.invalid/", LocalProbeEngine.normalizeProbeUrl("https://", 443))
+        assertEquals("https://invalid.invalid/", LocalProbeEngine.normalizeProbeUrl("", 443))
+        assertNull(LocalProbeEngine.validateProbeUrl("javascript:alert(1)", 443))
+        assertNull(LocalProbeEngine.validateProbeUrl("https://user:pass@eyeeh.ca/", 443))
+        assertEquals("https://eyeeh.ca/health", LocalProbeEngine.validateProbeUrl("eyeeh.ca/health", 443))
+    }
+
+    @Test
+    fun `LocalProbeEngine runProbe fails fast on invalid target without issuing network calls`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val engine = LocalProbeEngine(NetworkTransportMonitor(context))
+        val res = engine.runProbe(
+            serviceName = "Bad Target",
+            probeType = LocalProbeType.FULL_SUITE,
+            rawTarget = "javascript:alert(1)"
+        )
+        assertEquals(ServiceStatus.MAJOR_OUTAGE, res.localStatus)
+        assertEquals("Invalid target URL or hostname", res.errorMessage)
+        assertNull(res.dnsMs)
+        assertNull(res.tcpMs)
+        assertNull(res.httpStatusCode)
     }
 
     @Test
