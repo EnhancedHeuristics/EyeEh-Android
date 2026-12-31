@@ -75,6 +75,14 @@ EyeEh Android collects and shares **zero personal user data**. See [`PRIVACY.md`
    ```
    Output bundle: `app/build/outputs/bundle/release/app-release.aab` (with R8 `mapping.txt` under `app/build/outputs/mapping/release/`). Never commit keystores or `local.properties`.
 
+## Kotlin, Android & CI Quality Standards
+
+- **Dependency Management & Verification:** Centralize all plugin and library versions in [`gradle/libs.versions.toml`](gradle/libs.versions.toml), keep `dependenciesInfo { includeInApk = false; includeInBundle = true }`, and adopt Gradle dependency checksum verification (`gradle/verification-metadata.xml`).
+- **R8 Full Mode & Release Shrinking:** Keep `isMinifyEnabled = true` and `isShrinkResources = true` on release builds with explicit `proguard-rules.pro` rules (`SourceFile`, `LineNumberTable`, and `kotlinx.serialization` serializers) and upload `app/build/outputs/mapping/release/mapping.txt` from CI.
+- **Android Lint & Kotlin Static Analysis:** Maintain `lint { checkReleaseBuilds = true; abortOnError = true }` and progress toward `warningsAsErrors = true` (with explicit baseline entries only for vetted third-party noise); adopt **Detekt** (complexity, coroutine, and bug-pattern rules) and **ktlint** (deterministic formatting) in Gradle/CI.
+- **Testing & Hygiene:** Run unit and Robolectric suites (`./gradlew testDebugUnitTest`), Android Lint (`./gradlew lintDebug`), and release assembly (`./gradlew assembleRelease bundleRelease`) on every PR, expand Jetpack Compose UI tests, and enforce repository hygiene checks (App Links root path `/`, `network_security_config`, valid bootstrap JSON, zero committed keystores).
+- **GitHub Actions Security (`zizmor`):** Pin all workflow actions to full 40-char commit SHAs with `permissions: contents: read` and `persist-credentials: false`, retain CodeQL (`java-kotlin` + `actions`), and audit `.github/workflows/*.yml` with `zizmor`.
+
 ## Independence & Non-Affiliation
 
 EyeEh is an independent status and observability project operated by **TitanHold** (Andrew Paolucci, Canada). It is **not** affiliated with, endorsed by, sponsored by, or acting on behalf of the Government of Canada, any provincial or territorial government, CIRA, OPC, CAI Québec, IPC Ontario, OIPC Alberta/BC, CCCS, any bank or payment processor (Interac, Moneris), or any monitored vendor, carrier, or ISP. This app does not process financial, banking, or official government transactions.
