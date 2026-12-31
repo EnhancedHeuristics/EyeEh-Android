@@ -66,12 +66,12 @@ Personal Google Play Developer accounts created on or after November 13, 2023 mu
 
 **Cloudflare WAF status:** `/.well-known/assetlinks.json` is exempted across `ceh_waf_2`–`ceh_waf_5` on `eyeeh.ca` so Google's Digital Asset Links verifier can fetch it globally.
 
-**Live status:** `site/.well-known/assetlinks.json` is published in `TitanHold/EyeEh` for `ca.eyeeh.app` with the SHA-256 certificate fingerprint (`02:92:27:69:11:F6:8C:A7:B6:5C:C6:61:81:77:7D:63:CA:B1:D0:3D:63:B8:CD:FE:E9:05:F7:72:CB:6E:2B:DD`).
+**Live status:** `site/.well-known/assetlinks.json` is published in `EnhancedHeuristics/EyeEh` for `ca.eyeeh.app` with the SHA-256 certificate fingerprint (`02:92:27:69:11:F6:8C:A7:B6:5C:C6:61:81:77:7D:63:CA:B1:D0:3D:63:B8:CD:FE:E9:05:F7:72:CB:6E:2B:DD`).
 
 If you ever rotate the Play App Signing certificate:
 
 1. In Play Console, go to **Test and release → Setup → App signing** and copy the **App signing key certificate → SHA-256 certificate fingerprint** (`AA:BB:CC:...`).
-2. Update `site/.well-known/assetlinks.json` in `TitanHold/EyeEh`:
+2. Update `site/.well-known/assetlinks.json` in `EnhancedHeuristics/EyeEh`:
    ```json
    [
      {
@@ -86,7 +86,7 @@ If you ever rotate the Play App Signing certificate:
      }
    ]
    ```
-3. Deploy `TitanHold/EyeEh` Pages and verify HTTP 200 JSON from outside Canada:
+3. Deploy `EnhancedHeuristics/EyeEh` Pages and verify HTTP 200 JSON from outside Canada:
    ```bash
    curl -i https://eyeeh.ca/.well-known/assetlinks.json
    ```
@@ -99,7 +99,7 @@ If you ever rotate the Play App Signing certificate:
 EyeEh's live `data.eyeeh.ca` R2 data plane enforces a Canada-only edge policy (`ceh_waf_5` returns `HTTP 403` outside Canada). Because Google Play reviewers and Pre-Launch Report bots routinely inspect apps from US/EU/APAC networks:
 
 - **`eyeeh.ca/privacy/`** is globally exempted in `ceh_waf_2`–`ceh_waf_5` (HTTP 200, zero scripts).
-- **Static Pages datasets** (`sectors.json`, `regions-ca.json`, `atlas.json`, `entities-index.json`, `litigation-feed.json`, `knowledgebase.json`, `kb-*.json`) automatically fall back to `raw.githubusercontent.com/TitanHold/EyeEh/main/site/...` globally.
+- **Static Pages datasets** (`sectors.json`, `regions-ca.json`, `atlas.json`, `entities-index.json`, `litigation-feed.json`, `knowledgebase.json`, `kb-*.json`) automatically fall back to `raw.githubusercontent.com/EnhancedHeuristics/EyeEh/main/site/...` globally.
 - **Bundled Regional Preview Snapshot (`app/src/main/assets/bootstrap/`):** On first launch outside Canada (HTTP 403) or offline, `EyeEhRepository` hydrates all 33 services, 40+ Canadian ASNs, IXPs, incidents, and breaches from the bundled Canadian snapshot with a transparent **Regional Preview Snapshot** banner — never an empty error screen — while on-device **Probe Lab** tests remain 100% live.
 - **Automated Test Exemption:** `CanadianRegionChecker` automatically exempts Firebase Test Lab / Google Play Pre-Launch Report, Android User Test Harness, Monkey crawlers, and emulators from the outside-Canada notice, and manual reviewers can always dismiss it with one tap.
 - **App Access reviewer note (paste into Play Console → App access → Special access / Reviewer notes):**
@@ -125,7 +125,7 @@ EyeEh's live `data.eyeeh.ca` R2 data plane enforces a Canada-only edge policy (`
 ### App Content Declarations
 - **Ads:** **No** (zero ad SDKs).
 - **App Access:** All functionality available without login or credentials.
-- **Government Apps:** **No.** EyeEh is an independent open-source project operated by TitanHold and is **not** affiliated with, endorsed by, or representing any government entity. Clear non-affiliation disclosures appear in Settings, the Privacy Policy dialog, and `https://eyeeh.ca/privacy/`.
+- **Government Apps:** **No.** EyeEh is an independent open-source project operated by Enhanced Heuristics and is **not** affiliated with, endorsed by, or representing any government entity. Clear non-affiliation disclosures appear in Settings, the Privacy Policy dialog, and `https://eyeeh.ca/privacy/`.
 - **Financial Features:** **No.** Monitors public availability status of Canadian financial/POS services (e.g., Interac, Moneris) as informational telemetry only; processes zero payments or banking transactions.
 - **News Apps:** **No** (operational status, BGP/DNSSEC telemetry, and public cyber/breach advisories for IT operations).
 - **Target Audience:** **18+** (or **13+**; general adult / business / IT operations utility — NOT designed for children).
@@ -181,7 +181,7 @@ Pre-generated publication assets ready for Play Console upload under `docs/play-
   >
   > Privacy-first: Zero user accounts, zero tracking cookies, zero advertising SDKs, and zero GPS/location permissions. Full policy: https://eyeeh.ca/privacy/
   >
-  > Non-affiliation: EyeEh is independently operated by TitanHold and is not affiliated with, endorsed by, or representing the Government of Canada, any provincial or territorial government, CIRA, OPC/CAI/OIPC, CCCS, any bank or payment processor, or any listed vendor.
+  > Non-affiliation: EyeEh is independently operated by Enhanced Heuristics and is not affiliated with, endorsed by, or representing the Government of Canada, any provincial or territorial government, CIRA, OPC/CAI/OIPC, CCCS, any bank or payment processor, or any listed vendor.
 
 ### French (Canada — `fr-CA`)
 
@@ -207,7 +207,7 @@ Pre-generated publication assets ready for Play Console upload under `docs/play-
 
 ## 8. Contact Details (Play Store Listing)
 
-- **Developer / Support Email:** `security@titanhold.ca`
+- **Developer / Support Email:** `security@enhancedheuristics.ca`
 - **Website:** `https://eyeeh.ca`
 - **Privacy Policy:** `https://eyeeh.ca/privacy/`
-- **Source Repository:** `https://github.com/TitanHold/EyeEh-Android`
+- **Source Repository:** `https://github.com/EnhancedHeuristics/EyeEh-Android`

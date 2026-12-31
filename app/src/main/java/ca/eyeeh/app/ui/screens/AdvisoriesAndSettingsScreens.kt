@@ -1230,9 +1230,9 @@ fun SettingsScreen(
                             )
                             Text(
                                 text = if (strings.isFrench) {
-                                    "EyeEh est un outil indépendant de surveillance d'état exploité par TitanHold. Il n'est affilié ni approuvé par le gouvernement du Canada, aucun gouvernement provincial ou territorial, l'ACEI (CIRA), le CPVP/CAI/OIPC, le CCCS, aucune banque, aucun réseau de paiement (Interac/Moneris) ni aucun fournisseur répertorié. L'application ne traite aucune transaction bancaire ou gouvernementale."
+                                    "EyeEh est un outil indépendant de surveillance d'état exploité par Enhanced Heuristics. Il n'est affilié ni approuvé par le gouvernement du Canada, aucun gouvernement provincial ou territorial, l'ACEI (CIRA), le CPVP/CAI/OIPC, le CCCS, aucune banque, aucun réseau de paiement (Interac/Moneris) ni aucun fournisseur répertorié. L'application ne traite aucune transaction bancaire ou gouvernementale."
                                 } else {
-                                    "EyeEh is an independent status and observability tool operated by TitanHold. It is not affiliated with, endorsed by, or representing the Government of Canada, any provincial or territorial government, CIRA, OPC/CAI/OIPC, CCCS, any bank or payment processor (Interac/Moneris), or any listed vendor. This app does not process financial, banking, or official government transactions."
+                                    "EyeEh is an independent status and observability tool operated by Enhanced Heuristics. It is not affiliated with, endorsed by, or representing the Government of Canada, any provincial or territorial government, CIRA, OPC/CAI/OIPC, CCCS, any bank or payment processor (Interac/Moneris), or any listed vendor. This app does not process financial, banking, or official government transactions."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1286,11 +1286,11 @@ fun SettingsScreen(
                         ) {
                             TextButton(
                                 onClick = {
-                                    SafeUriOpener.openExternalHttpsUrl(context, "https://github.com/TitanHold/EyeEh-Android")
+                                    SafeUriOpener.openExternalHttpsUrl(context, "https://github.com/EnhancedHeuristics/EyeEh-Android")
                                 },
                                 modifier = Modifier.testTag("settings_open_github_button")
                             ) {
-                                Text("GitHub (TitanHold)")
+                                Text("GitHub (EnhancedHeuristics)")
                                 Spacer(Modifier.width(4.dp))
                                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
                             }
@@ -1298,13 +1298,13 @@ fun SettingsScreen(
                                 onClick = {
                                     SafeUriOpener.openSupportEmail(
                                         context,
-                                        "security@titanhold.ca",
+                                        "security@enhancedheuristics.ca",
                                         "EyeEh Android v${BuildConfig.VERSION_NAME} Feedback"
                                     )
                                 },
                                 modifier = Modifier.testTag("settings_contact_security_button")
                             ) {
-                                Text("security@titanhold.ca")
+                                Text("security@enhancedheuristics.ca")
                             }
                         }
                     }
@@ -1360,9 +1360,9 @@ private fun PrivacyPolicyDialog(
                 )
                 Text(
                     text = if (strings.isFrench) {
-                        "• Indépendance : EyeEh est un projet indépendant (TitanHold) sans affiliation gouvernementale ou bancaire."
+                        "• Indépendance : EyeEh est un projet indépendant (Enhanced Heuristics) sans affiliation gouvernementale ou bancaire."
                     } else {
-                        "• Independence: EyeEh is an independent observability project (TitanHold) with no government, banking, or vendor affiliation."
+                        "• Independence: EyeEh is an independent observability project (Enhanced Heuristics) with no government, banking, or vendor affiliation."
                     },
                     style = MaterialTheme.typography.bodySmall
                 )

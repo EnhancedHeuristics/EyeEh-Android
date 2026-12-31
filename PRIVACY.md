@@ -38,7 +38,7 @@ All user preferences and cached telemetry stay locally on your device:
 
 The app enforces HTTPS (`cleartextTrafficPermitted="false"`) across all HTTP clients and performs only the following outbound connections:
 
-1. **Public status & static datasets:** Fetches read-only JSON and SVG assets from `https://data.eyeeh.ca` (or a custom HTTPS BYOS URL configured by the user) and `https://eyeeh.ca/assets/data/...` (with automatic fallback to the public GitHub repository mirror at `https://raw.githubusercontent.com/TitanHold/EyeEh/main/site/assets/data/...`). If `data.eyeeh.ca` is unreachable on first launch (for example, outside Canada where EyeEh's Canada-only edge policy applies, or offline), the app displays a clearly labeled bundled Canadian preview snapshot while keeping all on-device Probe Lab diagnostics live.
+1. **Public status & static datasets:** Fetches read-only JSON and SVG assets from `https://data.eyeeh.ca` (or a custom HTTPS BYOS URL configured by the user) and `https://eyeeh.ca/assets/data/...` (with automatic fallback to the public GitHub repository mirror at `https://raw.githubusercontent.com/EnhancedHeuristics/EyeEh/main/site/assets/data/...`). If `data.eyeeh.ca` is unreachable on first launch (for example, outside Canada where EyeEh's Canada-only edge policy applies, or offline), the app displays a clearly labeled bundled Canadian preview snapshot while keeping all on-device Probe Lab diagnostics live.
 2. **Optional zero-permission Canadian Region Check:** Queries Cloudflare's edge trace (`https://eyeeh.ca/cdn-cgi/trace`, fallback `https://1.1.1.1/cdn-cgi/trace`) for coarse country (`loc`) and edge PoP (`colo`), supplemented locally by zero-permission telephony country ISO, locale, and timezone signals. Evaluated purely in memory on-device, never transmitted back to EyeEh servers, toggleable off in Settings, and automatically exempted in Google Play Pre-Launch Report and automated test environments.
 3. **User-initiated Local Probes (Probe Lab):** Connects directly from your device to the selected service or custom target host using System DNS, DNS-over-HTTPS (`https://cloudflare-dns.com/dns-query`, fallback `https://dns.google/resolve`), TCP sockets, and HTTPS/TLS/OIDC requests. Results remain on-device unless you explicitly copy or share a formatted report using Android's clipboard or share sheet.
 4. **Optional Background Outage Alerts:** Android `WorkManager` fetches public `/v1/status.json` locally on your chosen schedule (15 minutes to 6 hours) and posts local notifications on status transitions. No Firebase Cloud Messaging (FCM) token or remote push server is used.
@@ -54,7 +54,7 @@ EyeEh follows Canadian privacy minimization principles consistent with PIPEDA, Q
 
 ## Non-Affiliation
 
-EyeEh is an independent status and observability project operated by **TitanHold** (Andrew Paolucci, Canada). It is not affiliated with, endorsed by, or representing the Government of Canada, any provincial or territorial government, CIRA, OPC, CAI Québec, IPC Ontario, OIPC Alberta/BC, CCCS, any bank or payment processor (Interac, Moneris), or any listed vendor. This app does not process financial, banking, or official government transactions.
+EyeEh is an independent status and observability project operated by **Enhanced Heuristics** (Andrew Paolucci, Canada). It is not affiliated with, endorsed by, or representing the Government of Canada, any provincial or territorial government, CIRA, OPC, CAI Québec, IPC Ontario, OIPC Alberta/BC, CCCS, any bank or payment processor (Interac, Moneris), or any listed vendor. This app does not process financial, banking, or official government transactions.
 
 ## Children's Privacy
 
@@ -62,7 +62,7 @@ EyeEh is intended for general business, IT operations, and cybersecurity awarene
 
 ## Contact
 
-- **Email:** `security@titanhold.ca`
+- **Email:** `security@enhancedheuristics.ca`
 - **Direct Messaging:** `+1 (437) 332-1211` via Telegram ([`TitanHoldCA`](https://t.me/TitanHoldCA)) or Signal
 - **Full Bilingual Policy:** [https://eyeeh.ca/privacy/](https://eyeeh.ca/privacy/)
 - **Security Policy:** [`SECURITY.md`](SECURITY.md)
