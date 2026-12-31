@@ -1,13 +1,13 @@
 # EyeEh Android
 
 > [!NOTE]
-> **Status: Release Candidate (`v1.0.1`, `ca.eyeeh.app`).** `TitanHold/EyeEh-Android` is the official companion Android application for [EyeEh](https://eyeeh.ca) ([`TitanHold/EyeEh`](https://github.com/TitanHold/EyeEh)), prepared for Google Play release. *(Migrated from the archived prototype repository `adpaolucci/EyeEh-Android`.)*
+> **Status: Release Candidate (`v1.0.1`, `ca.eyeeh.app`).** `EnhancedHeuristics/EyeEh-Android` is the official companion Android application for [EyeEh](https://eyeeh.ca) ([`EnhancedHeuristics/EyeEh`](https://github.com/EnhancedHeuristics/EyeEh)), prepared for Google Play release. *(Migrated from the archived prototype repository `adpaolucci/EyeEh-Android`.)*
 
 **EyeEh Android** (`ca.eyeeh.app`) brings independent Canadian business service status monitoring, ISP BGP/DNSSEC telemetry, breach advisories, sector editions, and **on-device diagnostic probes** directly to Android phones and tablets — with **zero user accounts**, **zero tracking cookies**, **zero advertising SDKs**, and **zero GPS/location permissions**.
 
 - **Website:** [https://eyeeh.ca](https://eyeeh.ca)
 - **Privacy Policy (Website & App):** [https://eyeeh.ca/privacy/](https://eyeeh.ca/privacy/) · [`PRIVACY.md`](PRIVACY.md)
-- **Main Platform Repository:** [TitanHold/EyeEh](https://github.com/TitanHold/EyeEh)
+- **Main Platform Repository:** [EnhancedHeuristics/EyeEh](https://github.com/EnhancedHeuristics/EyeEh)
 - **Security Policy:** [`SECURITY.md`](SECURITY.md)
 - **Play Store Release Guide:** [`docs/play-store-release.md`](docs/play-store-release.md)
 
@@ -85,14 +85,14 @@ EyeEh Android collects and shares **zero personal user data**. See [`PRIVACY.md`
 
 ## Independence & Non-Affiliation
 
-EyeEh is an independent status and observability project operated by **TitanHold** (Andrew Paolucci, Canada). It is **not** affiliated with, endorsed by, sponsored by, or acting on behalf of the Government of Canada, any provincial or territorial government, CIRA, OPC, CAI Québec, IPC Ontario, OIPC Alberta/BC, CCCS, any bank or payment processor (Interac, Moneris), or any monitored vendor, carrier, or ISP. This app does not process financial, banking, or official government transactions.
+EyeEh is an independent status and observability project operated by **Enhanced Heuristics** (Andrew Paolucci, Canada). It is **not** affiliated with, endorsed by, sponsored by, or acting on behalf of the Government of Canada, any provincial or territorial government, CIRA, OPC, CAI Québec, IPC Ontario, OIPC Alberta/BC, CCCS, any bank or payment processor (Interac, Moneris), or any monitored vendor, carrier, or ISP. This app does not process financial, banking, or official government transactions.
 
 ## Contact & Security
 
 - **Privacy Policy:** [https://eyeeh.ca/privacy/](https://eyeeh.ca/privacy/)
-- **Security Advisories:** [GitHub Private Vulnerability Reporting](https://github.com/TitanHold/EyeEh-Android/security/advisories/new) or `security@titanhold.ca` (see [`SECURITY.md`](SECURITY.md))
+- **Security Advisories:** [GitHub Private Vulnerability Reporting](https://github.com/EnhancedHeuristics/EyeEh-Android/security/advisories/new) or `security@enhancedheuristics.ca` (see [`SECURITY.md`](SECURITY.md))
 - **Direct Messaging:** `+1 (437) 332-1211` via Telegram ([`TitanHoldCA`](https://t.me/TitanHoldCA)) or Signal
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](LICENSE) — Copyright 2026 Andrew D. Paolucci / TitanHold.ca. See [`NOTICE`](NOTICE).
+Licensed under the [Apache License, Version 2.0](LICENSE) — Copyright 2026 Andrew D. Paolucci / EnhancedHeuristics.ca. See [`NOTICE`](NOTICE).

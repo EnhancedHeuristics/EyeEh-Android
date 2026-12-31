@@ -4,8 +4,8 @@
 
 We take the security of **EyeEh Android** and its supporting public endpoints seriously:
 
-- **Android App:** `ca.eyeeh.app` ([`TitanHold/EyeEh-Android`](https://github.com/TitanHold/EyeEh-Android)) — local probe engine (`LocalProbeEngine`), HTTPS-only `SafeUriOpener`, `network_security_config.xml`, bounded response readers, offline Room cache, DataStore preferences, Canadian region check, WorkManager alerts, and root-scoped `https://eyeeh.ca/?watch=...` deep link handling
-- **Platform & Website (separate repo):** [`TitanHold/EyeEh`](https://github.com/TitanHold/EyeEh) — `https://eyeeh.ca`, `https://data.eyeeh.ca`, and `https://intake.eyeeh.ca`
+- **Android App:** `ca.eyeeh.app` ([`EnhancedHeuristics/EyeEh-Android`](https://github.com/EnhancedHeuristics/EyeEh-Android)) — local probe engine (`LocalProbeEngine`), HTTPS-only `SafeUriOpener`, `network_security_config.xml`, bounded response readers, offline Room cache, DataStore preferences, Canadian region check, WorkManager alerts, and root-scoped `https://eyeeh.ca/?watch=...` deep link handling
+- **Platform & Website (separate repo):** [`EnhancedHeuristics/EyeEh`](https://github.com/EnhancedHeuristics/EyeEh) — `https://eyeeh.ca`, `https://data.eyeeh.ca`, and `https://intake.eyeeh.ca`
 
 ## Security Hardening Controls
 
@@ -17,8 +17,8 @@ We take the security of **EyeEh Android** and its supporting public endpoints se
 
 ## Reporting a Vulnerability
 
-- **Primary (Preferred):** [GitHub Private Vulnerability Reporting](https://github.com/TitanHold/EyeEh-Android/security/advisories/new) (for Android app issues) or [TitanHold/EyeEh Security Advisories](https://github.com/TitanHold/EyeEh/security/advisories/new) (for web, data-plane, or intake issues)
-- **Secondary:** `security@titanhold.ca` — please include the app version (`versionName` / `versionCode`), commit hash, Android OS version, impact assessment, minimal reproduction steps, and any suggested fix.
+- **Primary (Preferred):** [GitHub Private Vulnerability Reporting](https://github.com/EnhancedHeuristics/EyeEh-Android/security/advisories/new) (for Android app issues) or [EnhancedHeuristics/EyeEh Security Advisories](https://github.com/EnhancedHeuristics/EyeEh/security/advisories/new) (for web, data-plane, or intake issues)
+- **Secondary:** `security@enhancedheuristics.ca` — please include the app version (`versionName` / `versionCode`), commit hash, Android OS version, impact assessment, minimal reproduction steps, and any suggested fix.
 - **Direct Messaging:** `+1 (437) 332-1211` via Telegram ([`TitanHoldCA`](https://t.me/TitanHoldCA)) or Signal.
 
 ## Response & Disclosure

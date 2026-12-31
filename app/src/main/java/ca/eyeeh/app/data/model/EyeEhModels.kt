@@ -714,7 +714,7 @@ data class UserPreferences(
     companion object {
         const val DEFAULT_BASE_URL = "https://data.eyeeh.ca"
         const val WEB_BASE_URL = "https://eyeeh.ca"
-        const val GITHUB_STATIC_FALLBACK_BASE = "https://raw.githubusercontent.com/TitanHold/EyeEh/main/site"
+        const val GITHUB_STATIC_FALLBACK_BASE = "https://raw.githubusercontent.com/EnhancedHeuristics/EyeEh/main/site"
         const val INTAKE_BASE_URL = "https://intake.eyeeh.ca"
     }
 }

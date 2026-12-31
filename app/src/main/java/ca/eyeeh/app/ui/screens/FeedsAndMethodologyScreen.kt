@@ -306,9 +306,9 @@ fun FeedsAndMethodologyScreen(
                             }
                             Text(
                                 text = if (strings.isFrench) {
-                                    "EyeEh effectue 32 sondes directes de plateformes, d'API et de découverte OIDC ainsi que la télémétrie BGP (ex. Rogers AS812), 23 flux officiels de fournisseurs et 10 flux de fuites/CCCS — sans se fier aux pages marketing. L'application Android complète ce plan de données R2 par des sondes natives locales (HTTPS/TLS, OIDC, DNS/DNSSEC .ca et TCP RTT) sans suivi ni compte requis (licence Apache-2.0 — TitanHold/EyeEh)."
+                                    "EyeEh effectue 32 sondes directes de plateformes, d'API et de découverte OIDC ainsi que la télémétrie BGP (ex. Rogers AS812), 23 flux officiels de fournisseurs et 10 flux de fuites/CCCS — sans se fier aux pages marketing. L'application Android complète ce plan de données R2 par des sondes natives locales (HTTPS/TLS, OIDC, DNS/DNSSEC .ca et TCP RTT) sans suivi ni compte requis (licence Apache-2.0 — EnhancedHeuristics/EyeEh)."
                                 } else {
-                                    "EyeEh runs 32 direct platform, API, and OIDC probes alongside BGP route telemetry (including Rogers AS812), 23 official vendor advisory feeds, and 10 breach/CCCS cyber feeds—never relying on marketing homepages. This Android app pairs that zero-tracking Cloudflare R2 data plane with native on-device HTTPS/TLS, OIDC, .ca DNSSEC, and TCP RTT probes under the Apache-2.0 license (TitanHold/EyeEh)."
+                                    "EyeEh runs 32 direct platform, API, and OIDC probes alongside BGP route telemetry (including Rogers AS812), 23 official vendor advisory feeds, and 10 breach/CCCS cyber feeds—never relying on marketing homepages. This Android app pairs that zero-tracking Cloudflare R2 data plane with native on-device HTTPS/TLS, OIDC, .ca DNSSEC, and TCP RTT probes under the Apache-2.0 license (EnhancedHeuristics/EyeEh)."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
