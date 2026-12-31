@@ -1,5 +1,6 @@
 package ca.eyeeh.app.probe
 
+import ca.eyeeh.app.data.model.DnssecPosture
 import ca.eyeeh.app.data.model.LocalProbeResult
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -31,6 +32,18 @@ object ProbeReportFormatter {
                 if (timings.isNotBlank()) appendLine("Timings: $timings")
                 r.httpStatusCode?.let { appendLine("HTTP: $it ${r.tlsVersion ?: ""}".trim()) }
                 r.dohDnssecAd?.let { appendLine("DNSSEC AD: $it (${r.dohAnswerSummary ?: ""})") }
+                val postureAlgs = r.dnssecAlgorithms?.takeIf { it.isNotEmpty() }
+                if (postureAlgs != null) {
+                    appendLine(
+                        "DNSSEC Algorithms: " + postureAlgs.joinToString(", ") {
+                            DnssecPosture.formatAlgorithmSummary(it, isFrench)
+                        }
+                    )
+                } else {
+                    r.dnssecPosture?.let {
+                        appendLine("DNSSEC Posture: ${DnssecPosture.humanPostureLabel(it, isFrench)}")
+                    }
+                }
                 r.oidcValid?.let { appendLine("OIDC Valid: $it (${r.oidcIssuer ?: "unknown"})") }
                 if (r.resolvedIps.isNotEmpty()) appendLine("IPs: ${r.resolvedIps.joinToString(", ")}")
                 r.errorMessage?.let { appendLine("Error: $it") }

@@ -6,6 +6,8 @@ import ca.eyeeh.app.data.model.CaCountryStats
 import ca.eyeeh.app.data.model.CaDnssecHealth
 import ca.eyeeh.app.data.model.CanadianNetworkHealth
 import ca.eyeeh.app.data.model.DnsResolverHealth
+import ca.eyeeh.app.data.model.DnssecAlgorithmEntry
+import ca.eyeeh.app.data.model.DnssecPosture
 import ca.eyeeh.app.data.model.IncidentItem
 import ca.eyeeh.app.data.model.IxpHealthItem
 import ca.eyeeh.app.data.model.MonitoredService
@@ -507,6 +509,12 @@ object EyeEhJsonParser {
                     val answerCount = obj.optIntAny("answer_count")
                     val detail = obj.optStringAny("status_detail") ?: ""
                     val checkedAt = obj.optStringAny("checked_at") ?: generatedAt
+                    val dnssecAlgs = parseDnssecAlgorithms(obj.optJSONArray("dnssec_algorithms"))
+                    val dnssecPosture = obj.optStringAny("dnssec_posture")
+                        ?.let { DnssecPosture.fromCode(it) }
+                        ?: dnssecAlgs?.takeIf { it.isNotEmpty() }?.let { list ->
+                            DnssecPosture.classifyAlgorithms(list.map { it.algorithm })
+                        }
                     var status = ServiceStatus.fromRaw(obj.optStringAny("status", "state"))
                     if (status == ServiceStatus.UNKNOWN && dnsStatus == 0) {
                         status = ServiceStatus.OPERATIONAL
@@ -524,7 +532,9 @@ object EyeEhJsonParser {
                             dnssecAd = ad,
                             answerCount = answerCount,
                             statusDetail = detail,
-                            checkedAt = checkedAt
+                            checkedAt = checkedAt,
+                            dnssecAlgorithms = dnssecAlgs,
+                            dnssecPosture = dnssecPosture
                         )
                     )
                 }
@@ -549,21 +559,37 @@ object EyeEhJsonParser {
                 else -> ServiceStatus.OPERATIONAL
             }
             val avgLat = dnsResolvers.mapNotNull { it.latencyMs }.takeIf { it.isNotEmpty() }?.average()?.toInt()
+            val mergedAlgorithms = mergeDnssecAlgorithms(dnsResolvers.flatMap { it.dnssecAlgorithms.orEmpty() })
+            val aggPosture = if (mergedAlgorithms.isNotEmpty()) {
+                DnssecPosture.classifyAlgorithms(mergedAlgorithms.map { it.algorithm })
+            } else {
+                dnsResolvers.mapNotNull { it.dnssecPosture }.firstOrNull()
+            }
             CaDnssecHealth(
                 status = aggStatus,
                 adValidated = if (dnsResolvers.any { it.dnssecAd != null }) adValidAll || adValidAny else null,
                 rrsigValid = if (dnsResolvers.any { it.dnssecAd != null }) adValidAny else null,
                 checkedAt = dnsResolvers.firstNotNullOfOrNull { it.checkedAt.takeIf(String::isNotBlank) } ?: generatedAt,
                 notes = "$healthyCount/${dnsResolvers.size} DoH resolvers healthy" +
-                    (avgLat?.let { " • avg ${it} ms" } ?: "")
+                    (avgLat?.let { " • avg ${it} ms" } ?: ""),
+                dnssecAlgorithms = mergedAlgorithms.takeIf { it.isNotEmpty() },
+                dnssecPosture = aggPosture
             )
         } else if (legacyDnsObj != null) {
+            val legacyAlgs = parseDnssecAlgorithms(legacyDnsObj.optJSONArray("dnssec_algorithms"))
+            val legacyPosture = legacyDnsObj.optStringAny("dnssec_posture")
+                ?.let { DnssecPosture.fromCode(it) }
+                ?: legacyAlgs?.takeIf { it.isNotEmpty() }?.let { list ->
+                    DnssecPosture.classifyAlgorithms(list.map { it.algorithm })
+                }
             CaDnssecHealth(
                 status = ServiceStatus.fromRaw(legacyDnsObj.optStringAny("status", "state", "health")),
                 adValidated = legacyDnsObj.optNullableBoolean("ad", "ad_flag", "dnssec_valid", "valid", "validated"),
                 rrsigValid = legacyDnsObj.optNullableBoolean("rrsig_valid", "rrsigValid", "ds_present", "signed"),
                 checkedAt = legacyDnsObj.optStringAny("checked_at", "checkedAt", "timestamp") ?: generatedAt,
-                notes = legacyDnsObj.optStringAny("notes", "summary", "message") ?: ""
+                notes = legacyDnsObj.optStringAny("notes", "summary", "message") ?: "",
+                dnssecAlgorithms = legacyAlgs,
+                dnssecPosture = legacyPosture
             )
         } else {
             CaDnssecHealth(
@@ -694,6 +720,70 @@ object EyeEhJsonParser {
             countryStats = countryStats,
             ripeAtlas = ripeAtlas
         )
+    }
+
+    private fun parseDnssecAlgorithms(arr: JSONArray?): List<DnssecAlgorithmEntry>? {
+        if (arr == null) return null
+        val rawEntries = buildList {
+            for (i in 0 until arr.length()) {
+                when (val item = arr.opt(i)) {
+                    is JSONObject -> {
+                        val alg = item.optInt("algorithm", -1)
+                        if (alg in 0..255) {
+                            val mnemonic = item.optStringAny("mnemonic")
+                                ?: DnssecPosture.algorithmMnemonic(alg)
+                            val posture = item.optStringAny("posture")
+                                ?.let { DnssecPosture.fromCode(it) }
+                                ?: DnssecPosture.classifyAlgorithm(alg)
+                            val rrTypes = item.optStringList("rr_types")
+                            add(
+                                DnssecAlgorithmEntry(
+                                    algorithm = alg,
+                                    mnemonic = mnemonic,
+                                    posture = posture,
+                                    rrTypes = rrTypes
+                                )
+                            )
+                        }
+                    }
+                    is Number -> {
+                        val alg = item.toInt()
+                        if (alg in 0..255) {
+                            add(
+                                DnssecAlgorithmEntry(
+                                    algorithm = alg,
+                                    mnemonic = DnssecPosture.algorithmMnemonic(alg),
+                                    posture = DnssecPosture.classifyAlgorithm(alg)
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return mergeDnssecAlgorithms(rawEntries)
+    }
+
+    private fun mergeDnssecAlgorithms(entries: List<DnssecAlgorithmEntry>): List<DnssecAlgorithmEntry> {
+        if (entries.isEmpty()) return emptyList()
+        val byAlg = sortedMapOf<Int, MutableSet<String>>()
+        val mnemonicByAlg = mutableMapOf<Int, String>()
+        val postureByAlg = mutableMapOf<Int, DnssecPosture>()
+        for (entry in entries) {
+            if (entry.algorithm !in 0..255) continue
+            val rrSet = byAlg.getOrPut(entry.algorithm) { sortedSetOf() }
+            rrSet.addAll(entry.rrTypes)
+            mnemonicByAlg.putIfAbsent(entry.algorithm, entry.mnemonic)
+            postureByAlg.putIfAbsent(entry.algorithm, entry.posture)
+        }
+        return byAlg.entries.map { (alg, rrSet) ->
+            DnssecAlgorithmEntry(
+                algorithm = alg,
+                mnemonic = mnemonicByAlg[alg] ?: DnssecPosture.algorithmMnemonic(alg),
+                posture = postureByAlg[alg] ?: DnssecPosture.classifyAlgorithm(alg),
+                rrTypes = rrSet.toList()
+            )
+        }
     }
 
     private fun parseVendorAdvisories(arr: JSONArray?): List<VendorAdvisoryItem> {

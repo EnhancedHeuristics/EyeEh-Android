@@ -234,7 +234,91 @@ data class DnsResolverHealth(
     val dnssecAd: Boolean? = null,
     val answerCount: Int? = null,
     val statusDetail: String = "",
-    val checkedAt: String = ""
+    val checkedAt: String = "",
+    val dnssecAlgorithms: List<DnssecAlgorithmEntry>? = null,
+    val dnssecPosture: DnssecPosture? = null
+)
+
+enum class DnssecPosture(val code: String) {
+    PQC_READY("pqc_ready"),
+    CNSA_INTERIM_COMPLIANT("cnsa_interim_compliant"),
+    TRANSITIONAL("transitional"),
+    PRE_2028_DEPRECATED("pre_2028_deprecated"),
+    UNKNOWN("unknown");
+
+    companion object {
+        fun fromCode(raw: String?): DnssecPosture =
+            entries.firstOrNull { it.code.equals(raw?.trim(), ignoreCase = true) } ?: UNKNOWN
+
+        fun classifyAlgorithm(algorithm: Int): DnssecPosture = when (algorithm) {
+            13, 15, 1, 3, 5, 6, 7, 12 -> PRE_2028_DEPRECATED
+            14, 16 -> CNSA_INTERIM_COMPLIANT
+            8, 10 -> TRANSITIONAL
+            else -> UNKNOWN
+        }
+
+        fun classifyAlgorithms(algorithms: List<Int>): DnssecPosture {
+            val valid = algorithms.filter { it in 0..255 }.distinct()
+            if (valid.isEmpty()) return UNKNOWN
+            val classes = valid.map { classifyAlgorithm(it) }
+            return when {
+                PRE_2028_DEPRECATED in classes -> PRE_2028_DEPRECATED
+                TRANSITIONAL in classes -> TRANSITIONAL
+                CNSA_INTERIM_COMPLIANT in classes -> CNSA_INTERIM_COMPLIANT
+                classes.all { it == PQC_READY } -> PQC_READY
+                else -> UNKNOWN
+            }
+        }
+
+        fun algorithmMnemonic(algorithm: Int): String = when (algorithm) {
+            1 -> "RSAMD5"
+            3 -> "DSA"
+            5 -> "RSASHA1"
+            6 -> "DSA-NSEC3-SHA1"
+            7 -> "RSASHA1-NSEC3-SHA1"
+            8 -> "RSASHA256"
+            10 -> "RSASHA512"
+            12 -> "ECC-GOST"
+            13 -> "ECDSAP256SHA256"
+            14 -> "ECDSAP384SHA384"
+            15 -> "ED25519"
+            16 -> "ED448"
+            else -> "ALG-$algorithm"
+        }
+
+        fun humanPostureLabel(posture: DnssecPosture, isFrench: Boolean = false): String = if (isFrench) {
+            when (posture) {
+                PQC_READY -> "Prêt PQC"
+                CNSA_INTERIM_COMPLIANT -> "Intérimaire P-384 / CNSA"
+                TRANSITIONAL -> "Transitionnel"
+                PRE_2028_DEPRECATED -> "Transition pré-2028"
+                UNKNOWN -> "Inconnu"
+            }
+        } else {
+            when (posture) {
+                PQC_READY -> "PQC Ready"
+                CNSA_INTERIM_COMPLIANT -> "P-384 Interim"
+                TRANSITIONAL -> "Transitional"
+                PRE_2028_DEPRECATED -> "Pre-2028 Transition"
+                UNKNOWN -> "Unknown"
+            }
+        }
+
+        fun formatAlgorithmSummary(entry: DnssecAlgorithmEntry, isFrench: Boolean = false): String {
+            val postureLabel = when (entry.algorithm) {
+                14 -> if (isFrench) "Intérimaire P-384" else "P-384 Interim"
+                else -> humanPostureLabel(entry.posture, isFrench)
+            }
+            return "Alg ${entry.algorithm} ${entry.mnemonic} ($postureLabel)"
+        }
+    }
+}
+
+data class DnssecAlgorithmEntry(
+    val algorithm: Int,
+    val mnemonic: String,
+    val posture: DnssecPosture,
+    val rrTypes: List<String> = emptyList()
 )
 
 data class VendorDnsHealth(
@@ -274,7 +358,9 @@ data class CaDnssecHealth(
     val adValidated: Boolean?,
     val rrsigValid: Boolean?,
     val checkedAt: String = "",
-    val notes: String = ""
+    val notes: String = "",
+    val dnssecAlgorithms: List<DnssecAlgorithmEntry>? = null,
+    val dnssecPosture: DnssecPosture? = null
 )
 
 data class RipeAtlasSummary(
@@ -584,7 +670,9 @@ data class LocalProbeResult(
     val localStatus: ServiceStatus,
     val backendStatus: ServiceStatus? = null,
     val comparisonVerdict: ComparisonVerdict,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val dnssecAlgorithms: List<DnssecAlgorithmEntry>? = null,
+    val dnssecPosture: DnssecPosture? = null
 )
 
 enum class AppLanguage(val code: String) {
