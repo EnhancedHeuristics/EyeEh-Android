@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import ca.eyeeh.app.R
 import ca.eyeeh.app.data.model.AsnHealthItem
+import ca.eyeeh.app.data.model.DnssecPosture
 import ca.eyeeh.app.data.model.IxpHealthItem
 import ca.eyeeh.app.data.model.ServiceStatus
 import ca.eyeeh.app.i18n.AppStrings
@@ -243,10 +244,10 @@ fun NetworkBgpScreen(
                                     }
                                 }
 
-                                if (state.localCaDnssecChecks.isNotEmpty()) {
+                                    if (state.localCaDnssecChecks.isNotEmpty()) {
                                     state.localCaDnssecChecks.forEachIndexed { idx, check ->
                                         if (idx > 0) HorizontalDivider()
-                                        LocalDnssecCheckRow(check = check)
+                                        LocalDnssecCheckRow(check = check, isFrench = strings.isFrench)
                                     }
                                 }
                             }
@@ -283,6 +284,24 @@ fun NetworkBgpScreen(
                                         style = MonoSmallStyle,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    val aggAlgs = net.caDnssec.dnssecAlgorithms?.takeIf { it.isNotEmpty() }
+                                    if (aggAlgs != null) {
+                                        Text(
+                                            text = aggAlgs.joinToString(" • ") {
+                                                DnssecPosture.formatAlgorithmSummary(it, strings.isFrench)
+                                            },
+                                            style = MonoSmallStyle,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else {
+                                        net.caDnssec.dnssecPosture?.let { posture ->
+                                            Text(
+                                                text = "DNSSEC: ${DnssecPosture.humanPostureLabel(posture, strings.isFrench)}",
+                                                style = MonoSmallStyle,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                     if (net.dnsResolvers.isNotEmpty()) {
                                         HorizontalDivider()
                                         net.dnsResolvers.forEach { res ->
@@ -298,6 +317,17 @@ fun NetworkBgpScreen(
                                                             append(res.provider)
                                                             res.latencyMs?.let { append(" • ${it}ms") }
                                                             res.dnssecAd?.let { append(if (it) " • AD=1" else " • AD=0") }
+                                                            res.dnssecAlgorithms?.takeIf { it.isNotEmpty() }?.let { algs ->
+                                                                append(" • ")
+                                                                append(
+                                                                    algs.joinToString(", ") {
+                                                                        DnssecPosture.formatAlgorithmSummary(it, strings.isFrench)
+                                                                    }
+                                                                )
+                                                            } ?: res.dnssecPosture?.let { posture ->
+                                                                append(" • ")
+                                                                append(DnssecPosture.humanPostureLabel(posture, strings.isFrench))
+                                                            }
                                                         },
                                                         style = MonoSmallStyle,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -727,7 +757,7 @@ private fun CanadianAtlasMapCard(
 }
 
 @Composable
-private fun LocalDnssecCheckRow(check: CaDnssecLocalCheck) {
+private fun LocalDnssecCheckRow(check: CaDnssecLocalCheck, isFrench: Boolean = false) {
     val palette = LocalStatusPalette.current
     val okColor = if (check.dohAdFlag == true) palette.operational else if (check.systemDnsOk) palette.degraded else palette.majorOutage
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -747,6 +777,23 @@ private fun LocalDnssecCheckRow(check: CaDnssecLocalCheck) {
                 style = MonoSmallStyle,
                 color = okColor,
                 fontWeight = FontWeight.SemiBold
+            )
+        }
+        if (check.dnssecAlgorithms.isNotEmpty()) {
+            val postureColor = when (check.dnssecPosture) {
+                DnssecPosture.PQC_READY, DnssecPosture.CNSA_INTERIM_COMPLIANT -> palette.operational
+                DnssecPosture.PRE_2028_DEPRECATED, DnssecPosture.TRANSITIONAL -> palette.degraded
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            Text(
+                text = check.dnssecAlgorithms.joinToString(" • ") {
+                    DnssecPosture.formatAlgorithmSummary(it, isFrench)
+                },
+                style = MonoSmallStyle,
+                color = postureColor,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Text(

@@ -2,6 +2,8 @@ package ca.eyeeh.app.probe
 
 import ca.eyeeh.app.BuildConfig
 import ca.eyeeh.app.data.model.ComparisonVerdict
+import ca.eyeeh.app.data.model.DnssecAlgorithmEntry
+import ca.eyeeh.app.data.model.DnssecPosture
 import ca.eyeeh.app.data.model.LocalProbeResult
 import ca.eyeeh.app.data.model.LocalProbeType
 import ca.eyeeh.app.data.model.MonitoredService
@@ -38,7 +40,9 @@ data class CaDnssecLocalCheck(
     val dohAdFlag: Boolean?,
     val rcode: Int?,
     val answerSummary: String,
-    val error: String? = null
+    val error: String? = null,
+    val dnssecAlgorithms: List<DnssecAlgorithmEntry> = emptyList(),
+    val dnssecPosture: DnssecPosture? = null
 )
 
 class LocalProbeEngine(
@@ -128,6 +132,8 @@ class LocalProbeEngine(
         var systemDnsSuccess = false
         var dohAd: Boolean? = null
         var dohSummary: String? = null
+        var dohAlgorithms: List<DnssecAlgorithmEntry>? = null
+        var dohPosture: DnssecPosture? = null
         var tcpSamples: List<Long> = emptyList()
         var tcpMs: Long? = null
         var tlsMs: Long? = null
@@ -157,6 +163,8 @@ class LocalProbeEngine(
             val doh = queryDoHDnssec(host)
             dohAd = doh.adFlag
             dohSummary = doh.summary
+            dohAlgorithms = doh.algorithms.takeIf { it.isNotEmpty() }
+            dohPosture = doh.posture
             if (doh.error != null && !systemDnsSuccess) {
                 errors.add("DoH: ${doh.error}")
             }
@@ -300,7 +308,9 @@ class LocalProbeEngine(
             localStatus = localStatus,
             backendStatus = backendStatus,
             comparisonVerdict = verdict,
-            errorMessage = errors.joinToString(" • ").takeIf { it.isNotBlank() }
+            errorMessage = errors.joinToString(" • ").takeIf { it.isNotBlank() },
+            dnssecAlgorithms = dohAlgorithms,
+            dnssecPosture = dohPosture
         )
     }
 
@@ -314,7 +324,7 @@ class LocalProbeEngine(
                 runCatching { InetAddress.getAllByName(domain).isNotEmpty() }.getOrDefault(false)
             }
             val sysMs = elapsedMs(start)
-            val recordType = if (domain == "ca") "NS" else "A"
+            val recordType = if (domain == "ca") "DNSKEY" else "A"
             val doh = queryDoHDnssec(domain, recordType)
             CaDnssecLocalCheck(
                 domain = domain,
@@ -323,16 +333,20 @@ class LocalProbeEngine(
                 dohAdFlag = doh.adFlag,
                 rcode = doh.rcode,
                 answerSummary = doh.summary,
-                error = doh.error
+                error = doh.error,
+                dnssecAlgorithms = doh.algorithms,
+                dnssecPosture = doh.posture
             )
         }
     }
 
-    private data class DoHResponse(
+    internal data class DoHResponse(
         val adFlag: Boolean?,
         val rcode: Int?,
         val summary: String,
-        val error: String? = null
+        val error: String? = null,
+        val algorithms: List<DnssecAlgorithmEntry> = emptyList(),
+        val posture: DnssecPosture? = null
     )
 
     private fun queryDoHDnssec(host: String, type: String = "A"): DoHResponse {
@@ -355,37 +369,7 @@ class LocalProbeEngine(
                     if (!resp.isSuccessful) {
                         throw IOException("DoH HTTP ${resp.code}")
                     }
-                    val json = JSONObject(EyeEhApiClient.readBodyBounded(resp.body, 64L * 1024L))
-                    val status = json.optInt("Status", -1)
-                    val ad = json.optBoolean("AD", false)
-                    val answers = json.optJSONArray("Answer")
-                    val records = mutableListOf<String>()
-                    var hasRrsig = false
-                    if (answers != null) {
-                        for (i in 0 until answers.length()) {
-                            val a = answers.optJSONObject(i) ?: continue
-                            val recType = a.optInt("type", 0)
-                            val data = a.optString("data")
-                            if (recType == 46) {
-                                hasRrsig = true
-                            } else if (data.isNotBlank() && records.size < 3) {
-                                records.add(data)
-                            }
-                        }
-                    }
-                    val rcodeLabel = when (status) {
-                        0 -> "NOERROR"
-                        2 -> "SERVFAIL"
-                        3 -> "NXDOMAIN"
-                        else -> "RCODE=$status"
-                    }
-                    val sigLabel = if (ad) "AD=1 (DNSSEC)" else if (hasRrsig) "RRSIG" else "AD=0"
-                    val answerText = if (records.isNotEmpty()) records.joinToString(", ") else "No $type records"
-                    DoHResponse(
-                        adFlag = ad,
-                        rcode = status,
-                        summary = "$rcodeLabel • $sigLabel • $answerText"
-                    )
+                    parseDoHDnssecJson(EyeEhApiClient.readBodyBounded(resp.body, 64L * 1024L), type)
                 }
             }
             if (attempt.isSuccess) return attempt.getOrThrow()
@@ -453,6 +437,88 @@ class LocalProbeEngine(
     companion object {
         private val SAFE_DNS_HOST_REGEX = Regex("^[A-Za-z0-9._:\\[\\]-]{1,253}$")
         private val SAFE_DNS_TYPE_REGEX = Regex("^[A-Z]{1,10}$")
+        private val WHITESPACE_SPLIT_REGEX = Regex("\\s+")
+
+        internal fun parseDoHDnssecJson(jsonBody: String, type: String = "A"): DoHResponse {
+            val json = JSONObject(jsonBody)
+            val status = json.optInt("Status", -1)
+            val ad = json.optBoolean("AD", false)
+            val answers = json.optJSONArray("Answer")
+            val records = mutableListOf<String>()
+            var hasRrsig = false
+            val rrTypesByAlg = sortedMapOf<Int, MutableSet<String>>()
+
+            if (answers != null) {
+                for (i in 0 until answers.length()) {
+                    val a = answers.optJSONObject(i) ?: continue
+                    val recType = a.optInt("type", 0)
+                    val data = a.optString("data").trim()
+                    when (recType) {
+                        48 -> {
+                            val tokens = data.split(WHITESPACE_SPLIT_REGEX)
+                            val alg = tokens.getOrNull(2)?.toIntOrNull()?.takeIf { it in 0..255 }
+                            if (alg != null) {
+                                rrTypesByAlg.getOrPut(alg) { sortedSetOf() }.add("DNSKEY")
+                            }
+                            if (type.equals("DNSKEY", ignoreCase = true) && data.isNotBlank() && records.size < 3) {
+                                val flags = tokens.getOrNull(0) ?: "?"
+                                records.add("DNSKEY(flags=$flags,alg=${alg ?: "?"})")
+                            }
+                        }
+                        46 -> {
+                            hasRrsig = true
+                            val tokens = data.split(WHITESPACE_SPLIT_REGEX)
+                            val alg = tokens.getOrNull(1)?.toIntOrNull()?.takeIf { it in 0..255 }
+                            if (alg != null) {
+                                rrTypesByAlg.getOrPut(alg) { sortedSetOf() }.add("RRSIG")
+                            }
+                        }
+                        else -> {
+                            if (data.isNotBlank() && records.size < 3) {
+                                records.add(data)
+                            }
+                        }
+                    }
+                }
+            }
+
+            val algorithms = rrTypesByAlg.entries.map { (alg, rrTypes) ->
+                DnssecAlgorithmEntry(
+                    algorithm = alg,
+                    mnemonic = DnssecPosture.algorithmMnemonic(alg),
+                    posture = DnssecPosture.classifyAlgorithm(alg),
+                    rrTypes = rrTypes.toList()
+                )
+            }
+            val posture = if (algorithms.isNotEmpty()) {
+                DnssecPosture.classifyAlgorithms(algorithms.map { it.algorithm })
+            } else {
+                null
+            }
+
+            val rcodeLabel = when (status) {
+                0 -> "NOERROR"
+                2 -> "SERVFAIL"
+                3 -> "NXDOMAIN"
+                else -> "RCODE=$status"
+            }
+            val sigLabel = if (ad) "AD=1 (DNSSEC)" else if (hasRrsig) "RRSIG" else "AD=0"
+            val algLabel = if (algorithms.isNotEmpty()) {
+                algorithms.joinToString(", ") { DnssecPosture.formatAlgorithmSummary(it) }
+            } else {
+                null
+            }
+            val answerText = if (records.isNotEmpty()) records.joinToString(", ") else "No $type records"
+            val summary = listOfNotNull(rcodeLabel, sigLabel, algLabel, answerText).joinToString(" • ")
+
+            return DoHResponse(
+                adFlag = ad,
+                rcode = status,
+                summary = summary,
+                algorithms = algorithms,
+                posture = posture
+            )
+        }
 
         internal fun buildDoHQueryUrls(host: String, type: String = "A"): List<String>? {
             val cleanHost = host.trim()
