@@ -14,6 +14,6 @@ jobs:
   assign:
     permissions:
       issues: write
-    uses: EnhancedHeuristics/.github/.github/workflows/auto-assign-issue.yml@0919cb1b70ffc3b64c9149d931772dbd218f1a68af4cc96ebca86e85c53b5c95 # main
+    uses: EnhancedHeuristics/.github/.github/workflows/auto-assign-issue.yml@0919cb1b70ffc3b64c9149d931772dbd218f1a68af4cc96ebca86e85c53b5c95 # zizmor: ignore[unpinned-uses] 64-char Git SHA-256 commit OID
     with:
       assignees: adpaolucci
