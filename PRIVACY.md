@@ -3,7 +3,7 @@
 **Effective Date / Last Updated:** December 29, 2026
 **Canonical Live URL:** [https://eyeeh.ca/privacy/](https://eyeeh.ca/privacy/) *(covers both the EyeEh website and this Android app in English and French)*
 **Application ID:** `ca.eyeeh.app`
-**Operator:** TitanHold (Andrew Paolucci, Canada)
+**Operator:** Enhanced Heuristics (Andrew Paolucci, Canada)
 
 ## Summary (Google Play Data Safety)
 

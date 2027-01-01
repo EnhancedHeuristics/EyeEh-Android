@@ -19,7 +19,7 @@ Because Google Play permanently locks an app's `applicationId` once created, tra
      -keystore "$env:USERPROFILE\eyeeh-upload-key.jks" `
      -alias upload `
      -keyalg RSA -keysize 4096 -validity 10000 `
-     -dname "CN=TitanHold EyeEh, O=TitanHold, C=CA"
+     -dname "CN=Enhanced Heuristics EyeEh, O=Enhanced Heuristics, C=CA"
    ```
 3. Build the signed release App Bundle (`.aab`):
    ```powershell
