@@ -19,7 +19,7 @@ We take the security of **EyeEh Android** and its supporting public endpoints se
 
 - **Primary (Preferred):** [GitHub Private Vulnerability Reporting](https://github.com/EnhancedHeuristics/EyeEh-Android/security/advisories/new) (for Android app issues) or [EnhancedHeuristics/EyeEh Security Advisories](https://github.com/EnhancedHeuristics/EyeEh/security/advisories/new) (for web, data-plane, or intake issues)
 - **Secondary:** `security@enhancedheuristics.ca` — please include the app version (`versionName` / `versionCode`), commit hash, Android OS version, impact assessment, minimal reproduction steps, and any suggested fix.
-- **Direct Messaging:** `+1 (437) 332-1211` via Telegram ([`TitanHoldCA`](https://t.me/TitanHoldCA)) or Signal.
+- **Direct Messaging:** `+1 (437) 332-1211` (Signal / Telegram).
 
 ## Response & Disclosure
 

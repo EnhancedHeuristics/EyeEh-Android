@@ -201,7 +201,7 @@ Pre-generated publication assets ready for Play Console upload under `docs/play-
   >
   > Respect de la vie privée : Aucun compte, aucun témoin de suivi, aucun SDK publicitaire et aucune permission GPS. Politique complète : https://eyeeh.ca/privacy/
   >
-  > Non-affiliation : EyeEh est exploité de manière indépendante par TitanHold et n'est affilié ni approuvé par aucun gouvernement, banque, réseau de paiement, organisme de réglementation ou fournisseur répertorié.
+  > Non-affiliation : EyeEh est exploité de manière indépendante par Enhanced Heuristics et n'est affilié ni approuvé par aucun gouvernement, banque, réseau de paiement, organisme de réglementation ou fournisseur répertorié.
 
 ---
 

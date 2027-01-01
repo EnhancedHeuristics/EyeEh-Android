@@ -5,9 +5,11 @@ import ca.eyeeh.app.data.model.UserPreferences
 import ca.eyeeh.app.util.SafeUriOpener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.ResponseBody
+import okhttp3.TlsVersion
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.charset.StandardCharsets
@@ -30,6 +32,14 @@ class EyeEhApiClient(
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(18, TimeUnit.SECONDS)
         .writeTimeout(12, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.SECONDS)
+        .connectionSpecs(
+            listOf(
+                ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS)
+                    .tlsVersions(TlsVersion.TLS_1_3, TlsVersion.TLS_1_2)
+                    .build()
+            )
+        )
         .followRedirects(true)
         .build()
 ) {

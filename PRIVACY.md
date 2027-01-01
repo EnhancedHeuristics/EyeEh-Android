@@ -1,6 +1,6 @@
 # EyeEh Android — Privacy Policy
 
-**Effective Date / Last Updated:** December 29, 2026
+**Effective Date / Last Updated:** January 1, 2027
 **Canonical Live URL:** [https://eyeeh.ca/privacy/](https://eyeeh.ca/privacy/) *(covers both the EyeEh website and this Android app in English and French)*
 **Application ID:** `ca.eyeeh.app`
 **Operator:** Enhanced Heuristics (Andrew Paolucci, Canada)
@@ -63,6 +63,6 @@ EyeEh is intended for general business, IT operations, and cybersecurity awarene
 ## Contact
 
 - **Email:** `security@enhancedheuristics.ca`
-- **Direct Messaging:** `+1 (437) 332-1211` via Telegram ([`TitanHoldCA`](https://t.me/TitanHoldCA)) or Signal
+- **Direct Messaging:** `+1 (437) 332-1211` (Signal / Telegram)
 - **Full Bilingual Policy:** [https://eyeeh.ca/privacy/](https://eyeeh.ca/privacy/)
 - **Security Policy:** [`SECURITY.md`](SECURITY.md)

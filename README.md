@@ -1,7 +1,7 @@
 # EyeEh Android
 
 > [!NOTE]
-> **Status: Release Candidate (`v1.0.1`, `ca.eyeeh.app`).** `EnhancedHeuristics/EyeEh-Android` is the official companion Android application for [EyeEh](https://eyeeh.ca) ([`EnhancedHeuristics/EyeEh`](https://github.com/EnhancedHeuristics/EyeEh)), prepared for Google Play release. *(Migrated from the archived prototype repository `adpaolucci/EyeEh-Android`.)*
+> **Status: Release Candidate (`v1.0.1`, `ca.eyeeh.app`).** `EnhancedHeuristics/EyeEh-Android` is the official companion Android application for [EyeEh](https://eyeeh.ca) ([`EnhancedHeuristics/EyeEh`](https://github.com/EnhancedHeuristics/EyeEh)), prepared for Google Play release.
 
 **EyeEh Android** (`ca.eyeeh.app`) brings independent Canadian business service status monitoring, ISP BGP/DNSSEC telemetry, breach advisories, sector editions, and **on-device diagnostic probes** directly to Android phones and tablets — with **zero user accounts**, **zero tracking cookies**, **zero advertising SDKs**, and **zero GPS/location permissions**.
 
@@ -55,7 +55,7 @@ EyeEh Android collects and shares **zero personal user data**. See [`PRIVACY.md`
 
 ## Building & Testing Locally
 
-1. **Prerequisites:** JDK 21+ and Android SDK Platform 37 (`platforms;android-37.0`, `build-tools;37.0.0`).
+1. **Prerequisites:** JDK 21+ and Android SDK Platform 37 (`platforms;android-37.0`, `build-tools;37.0.0`). On Windows with Android Studio installed, set `$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'` and `$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"`.
 2. **Run unit & Robolectric tests:**
    ```bash
    ./gradlew testDebugUnitTest
@@ -91,8 +91,8 @@ EyeEh is an independent status and observability project operated by **Enhanced 
 
 - **Privacy Policy:** [https://eyeeh.ca/privacy/](https://eyeeh.ca/privacy/)
 - **Security Advisories:** [GitHub Private Vulnerability Reporting](https://github.com/EnhancedHeuristics/EyeEh-Android/security/advisories/new) or `security@enhancedheuristics.ca` (see [`SECURITY.md`](SECURITY.md))
-- **Direct Messaging:** `+1 (437) 332-1211` via Telegram ([`TitanHoldCA`](https://t.me/TitanHoldCA)) or Signal
+- **Direct Messaging:** `+1 (437) 332-1211` (Signal / Telegram)
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](LICENSE) — Copyright 2026 Andrew D. Paolucci / EnhancedHeuristics.ca. See [`NOTICE`](NOTICE).
+Licensed under the [Apache License, Version 2.0](LICENSE) — Copyright 2026-2027 Andrew D. Paolucci / EnhancedHeuristics.ca. See [`NOTICE`](NOTICE).

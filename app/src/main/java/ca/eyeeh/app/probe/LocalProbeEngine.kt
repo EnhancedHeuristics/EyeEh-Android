@@ -12,11 +12,13 @@ import ca.eyeeh.app.data.remote.EyeEhApiClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.ConnectionSpec
 import okhttp3.EventListener
 import okhttp3.Handshake
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.TlsVersion
 import org.json.JSONObject
 import java.io.IOException
 import java.net.InetAddress
@@ -52,6 +54,14 @@ class LocalProbeEngine(
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.SECONDS)
+        .connectionSpecs(
+            listOf(
+                ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS)
+                    .tlsVersions(TlsVersion.TLS_1_3, TlsVersion.TLS_1_2)
+                    .build()
+            )
+        )
         .followRedirects(true)
         .build()
 
